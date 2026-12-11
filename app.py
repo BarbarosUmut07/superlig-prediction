@@ -12,7 +12,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from predictor import data, evaluate, simulate, table
+from predictor import data, evaluate, market, simulate, table
 from predictor.charts import AQUA, BLUE, MUTED, ORANGE, percent
 from predictor.model import DixonColes
 
@@ -41,8 +41,8 @@ def data_version():
 
 @st.cache_data
 def load_matches(version):
-    """Load data/matches.csv."""
-    return data.load_matches()
+    """Load data/matches.csv with the goals the betting market expected."""
+    return market.add_market_goals(data.load_matches())
 
 
 @st.cache_data
@@ -228,12 +228,15 @@ def page_accuracy(matches, season):
 
     st.markdown(
         f"Every one of the {len(predictions)} matches of {data.season_label(chosen)} was "
-        "predicted by a model that had only seen **earlier** matches. The model is compared "
-        "with a naive baseline (the league's usual home/draw/away frequencies) and with "
-        "bookmaker odds. The main score is the **ranked probability score**: lower is better, "
+        "predicted by models that had only seen **earlier** matches: one that learns from "
+        "results only, and the one this app uses, which learns from results and from the "
+        "goals the betting market expected. Both are compared with a naive baseline (the "
+        "league's usual home/draw/away frequencies) and with the bookmaker odds of the match "
+        "itself. The main score is the **ranked probability score**: lower is better, "
         "and it rewards probabilities that are close to what happened.")
     left, right = st.columns(2)
-    colours = {"Baseline": MUTED, "Dixon-Coles": BLUE, "Bookmakers": ORANGE}
+    colours = {"Baseline": MUTED, "Results only": AQUA, "Results + market": BLUE,
+               "Bookmakers": ORANGE}
     bars = go.Figure(go.Bar(x=scores["forecaster"], y=scores["rps"],
                             marker_color=[colours[name] for name in scores["forecaster"]],
                             text=scores["rps"].map("{:.4f}".format), textposition="outside"))
@@ -244,7 +247,7 @@ def page_accuracy(matches, season):
     curve = go.Figure()
     curve.add_scatter(x=[0, 1], y=[0, 1], mode="lines", name="Perfect",
                       line=dict(color=MUTED, dash="dash", width=1))
-    for key in ("model", "book"):
+    for key in ("results", "model", "book"):
         bins = evaluate.calibration(predictions, key)
         bins = bins[bins["count"] >= 10]
         name = evaluate.FORECASTERS[key]
@@ -261,9 +264,11 @@ def page_accuracy(matches, season):
     st.dataframe(shown.style.format({"RPS": "{:.4f}", "Log loss": "{:.4f}",
                                      "Brier": "{:.4f}", "Accuracy": "{:.1%}"}))
     st.markdown(
-        "**How to read this.** The model is clearly better than the baseline and a little "
-        "worse than the bookmakers. That is expected: bookmakers know about injuries, "
-        "transfers and line-ups, while the model only sees results. On the calibration "
+        "**How to read this.** Learning from market goals makes the model better than "
+        "learning from results only, in every season since 2018/19. The bookmakers' own odds "
+        "for a match are still a little better, because they also know that week's injuries "
+        "and line-ups; but odds only exist for the next few days, while the model can "
+        "predict every match until the end of the season. On the calibration "
         "chart, points on the dashed line mean that events given, say, a 30% chance really "
         "happened about 30% of the time.")
 
@@ -278,9 +283,14 @@ goals are Poisson distributed with
 - home goals: `λ = exp(intercept + home_adv + attack[home] + defence[away])`
 - away goals: `μ = exp(intercept + attack[away] + defence[home])`
 
-and a correction `τ` for the low scores 0-0, 1-0, 0-1 and 1-1. Recent matches count more
-(a match one year old has about half the weight), and a ridge penalty pulls clubs with few
-matches towards the league average.
+and a correction `τ` for the low scores 0-0, 1-0, 0-1 and 1-1.
+
+**Results + market.** Before every match, the home/draw/away and over/under 2.5 goals
+odds tell us how many goals the betting market expected from each side. The model does
+not learn from the real goals alone, but from 20% real goals + 80% market goals. A lucky
+1-0 then counts less, and the market's knowledge of injuries, transfers and line-ups
+flows into the ratings. Recent matches count more (a match ten weeks old has half the
+weight). These settings were chosen on the seasons 2022/23 to 2024/25 only.
 
 **The forecast.** Every remaining fixture is simulated thousands of times from the model's
 score probabilities. Each simulated table is ranked with the Süper Lig tie-break rules

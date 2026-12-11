@@ -10,7 +10,8 @@ check the model honestly against bookmakers.
 
 - Downloads every Süper Lig result since 2015/16, with bookmaker odds, and adds new
   results automatically every day (see [Automatic updates](#automatic-updates)).
-- Fits a Dixon-Coles model that gives each club an attack and a defence rating.
+- Fits a Dixon-Coles model that gives each club an attack and a defence rating, learning
+  from the real results and from the goals the betting market expected before each match.
 - Predicts any match: win/draw/loss chances, expected goals and the most likely scores.
 - Simulates the rest of the season 10,000 times: title, top 2, top 4 and relegation
   chances, expected points and the chance of every final position.
@@ -30,8 +31,9 @@ P(score x-y) = τ(x, y) · Poisson(x; λ) · Poisson(y; μ)
 ```
 
 `τ` is the Dixon-Coles correction for the four low scores, where independent
-Poisson goals are slightly wrong (`ρ` is fitted, about -0.09 here, which makes
-0-0 and 1-1 a little more likely):
+Poisson goals are slightly wrong. `ρ` is fitted: on results only it is about -0.08,
+which makes 0-0 and 1-1 a little more likely; with market goals (below) it ends up
+near +0.05:
 
 ```
 τ(0,0) = 1 - λμρ     τ(0,1) = 1 + λρ     τ(1,0) = 1 + μρ     τ(1,1) = 1 - ρ     otherwise 1
@@ -39,14 +41,33 @@ Poisson goals are slightly wrong (`ρ` is fitted, about -0.09 here, which makes
 
 The parameters are found by maximising the likelihood of all past matches, with two additions:
 
-- **Time decay.** A match played `d` days ago has weight `exp(-0.0019 · d)`, so a match
-  one year old counts about half as much as one played yesterday.
-- **Ridge penalty.** `4 · (Σ attack² + Σ defence²)` is added to the loss. It pulls clubs
-  with few matches, such as newly promoted ones, towards the league average.
+- **Time decay.** A match played `d` days ago has weight `exp(-0.01 · d)`, so a match
+  ten weeks old counts half as much as one played yesterday.
+- **Ridge penalty.** `0.25 · (Σ attack² + Σ defence²)` is added to the loss. It pulls
+  clubs with few matches towards the league average.
 
-The fitted home advantage is 0.24, which means the home side scores about 27% more goals
-than it would away. The fit uses SciPy's L-BFGS-B with an analytic gradient and takes
-about 0.04 seconds.
+The fitted home advantage is about 0.2, which means the home side scores about 23% more
+goals than it would away. The fit uses SciPy's L-BFGS-B with an analytic gradient and
+takes well under a second.
+
+### Learning from the betting market
+
+A result is a noisy measure of how good two clubs are: a 1-0 can be a lucky goal. The
+betting market is a much better measure, because it prices in injuries, line-ups,
+transfers and the opinion of a very large crowd. So the model learns from both.
+
+1. **Market goals.** Every match has home/draw/away odds and over/under 2.5 goals odds.
+   After removing the bookmaker margin, we search for the expected goals `(λ, μ)` whose
+   score probabilities give the same home win, away win and over 2.5 chances as the
+   market (`predictor/market.py`; Gauss-Newton steps, all 3,800 matches at once in about
+   two seconds). On average the market goals match the real goals closely: 1.57 against
+   1.58 for the home side, 1.25 against 1.23 for the away side.
+2. **Mixing.** The model is fitted to `0.2 · real goals + 0.8 · market goals` instead of
+   the real goals. The Poisson likelihood works just as well with such non-whole numbers;
+   the low-score correction `τ` keeps using the real score.
+
+The market only has odds for the next few days, but the ratings learned from it can
+predict every remaining match of the season.
 
 For the season forecast, every remaining fixture is sampled from its score matrix in each
 simulation. Each simulated final table is ranked with the Süper Lig rule for clubs level
@@ -55,44 +76,65 @@ overall goal difference and overall goals.
 
 ## How good is it
 
-Walk-forward backtest of 2025/26: before every match day the model is refitted using only
-earlier matches, then it predicts that day's games. All three forecasters are scored on
+Walk-forward backtest of 2025/26: before every match day the models are refitted using
+only earlier matches, then they predict that day's games. All forecasters are scored on
 the same 306 matches.
 
-| Forecaster  | RPS    | Log loss | Brier  | Accuracy |
-|-------------|--------|----------|--------|----------|
-| Baseline    | 0.2250 | 1.0861   | 0.6578 | 42.2%    |
-| Dixon-Coles | 0.1942 | 0.9940   | 0.5954 | 51.6%    |
-| Bookmakers  | 0.1860 | 0.9695   | 0.5790 | 54.2%    |
+| Forecaster        | RPS    | Log loss | Brier  | Accuracy |
+|-------------------|--------|----------|--------|----------|
+| Baseline          | 0.2250 | 1.0861   | 0.6578 | 42.2%    |
+| Results only      | 0.1942 | 0.9940   | 0.5954 | 51.6%    |
+| Results + market  | 0.1912 | 0.9831   | 0.5892 | 51.6%    |
+| Bookmakers        | 0.1860 | 0.9695   | 0.5790 | 54.2%    |
 
-The baseline is the league's home/draw/away frequencies from earlier seasons. Bookmaker
-probabilities are `1/odds`, normalised to remove the margin. RPS (ranked probability
-score) is the main metric; lower is better.
+The baseline is the league's home/draw/away frequencies from earlier seasons. "Results
+only" is the first version of this model (time decay 0.0019, ridge 4, no market goals).
+Bookmaker probabilities are `1/odds` of the match itself, normalised to remove the margin.
+RPS (ranked probability score) is the main metric; lower is better.
 
-The model is clearly better than the baseline and worse than the bookmakers. It closes
-about 80% of the gap between the two. The picture is the same in 2023/24 (0.1963 against
-0.1870) and 2024/25 (0.1972 against 0.1827).
+Learning from market goals helps in every season tested:
+
+| Season            | Results only | Results + market | Bookmakers |
+|-------------------|--------------|------------------|------------|
+| 2018/19           | 0.2083       | 0.2079           | 0.2046     |
+| 2019/20           | 0.2138       | 0.2111           | 0.2114     |
+| 2020/21           | 0.2101       | 0.2096           | 0.2087     |
+| 2021/22           | 0.2141       | 0.2118           | 0.2067     |
+| 2022/23           | 0.2074       | 0.2036           | 0.2000     |
+| 2023/24           | 0.1963       | 0.1909           | 0.1870     |
+| 2024/25           | 0.1972       | 0.1895           | 0.1827     |
+| 2025/26           | 0.1942       | 0.1912           | 0.1860     |
+| 2026/27 (so far)  | 0.2075       | 0.2021           | 0.1950     |
+| Average           | 0.2054       | 0.2020           | 0.1980     |
+
+The bookmakers' own odds for a match are still better: they also know that week's
+injuries and line-ups. Mixing the model's probabilities into the bookmakers' made the
+bookmakers worse, not better, in every share tried (20%, 35%, 50%). So when odds for a
+match exist, they are the best forecast available; the model's job is every match that
+has no odds yet.
 
 ![Backtest](output/backtest_2025.png)
 
-### Choosing the time decay and the ridge penalty
+### Choosing the settings
 
-A grid search on 2024/25 alone picked a faster decay (0.005) and a ridge of 2. On the
-untouched 2025/26 season that choice scored 0.1946, no better than the defaults, so a
-single season is too noisy to tune on.
+The time decay, the ridge penalty and the market share were chosen by grid search on
+2022/23, 2023/24 and 2024/25 only (`python predict.py backtest --season 2025 --tune 2022
+2023 2024`). The results were flat around a decay of 0.01 to 0.015, a ridge of 0.15 to
+0.25 and a market share of 0.8 to 1: the best setting (0.015, 0.15, market only) had a
+mean RPS of 0.1943, the chosen one (0.01, 0.25, 0.8) 0.1947, which is within noise. I
+kept 20% real goals so that the model still reacts to what really happened on the pitch.
+2025/26 played no part in the choice.
 
-The ridge penalty was later raised from 0.5 to 4 for a different reason. With 0.5 the
-model rated promoted clubs on very little evidence: after 11 matches of 2026/27 it made
-Amedspor the second favourite for the title, far above what bookmakers implied. On the
-early-season matches of promoted clubs in 2019/20 to 2025/26 (289 matches), a ridge of 4
-improves the RPS from 0.2244 to 0.2164, and the average over all matches of those seven
-seasons improves slightly, from 0.2055 to 0.2047. This choice was made looking at all
-seven seasons, including 2025/26, so the table above is not a fully untouched test of it.
-On 2025/26 alone the change is within noise (0.1937 with 0.5, 0.1942 with 4).
+The settings are very different from the results-only model (decay 0.0019, ridge 4).
+Market goals are much less noisy than real goals, so the model needs neither a long
+memory nor a strong pull towards average. The first version needed a ridge of 4 because
+it rated a fast-starting promoted club (Amedspor in 2026/27) far above what bookmakers
+implied; with market goals that problem is gone, because the market did not believe in
+that start either.
 
 As a second check, the season forecast made with data up to 15 January 2026, exactly half
 way through 2025/26, was off by 3.5 points per club on average. It had the eventual
-champion as a 71% favourite.
+champion as a 66% favourite.
 
 ## Data
 
@@ -129,12 +171,10 @@ started by hand from the Actions tab ("Run workflow").
 
 ## Limitations
 
-- The model only knows results. It knows nothing about injuries, transfers, coaching
-  changes or line-ups, so a club's improvement only shows after the results do. Bookmakers
-  have all of that information, which is why matching them would already be a strong result.
-- Early in a season, promoted clubs are rated on very few matches. The ridge penalty
-  limits this, but the model still rates a fast-starting promoted club higher than
-  bookmakers do.
+- The model learns about injuries, transfers and coaching changes only through the
+  odds of matches already played, so news shows up one match later than in the market.
+- Market goals come from the market average of the odds published a few days before a
+  match, not the closing odds just before kick-off, which would be a little sharper.
 - The percentile ranges reflect the luck of the remaining matches, not the uncertainty in
   the ratings themselves, so they are somewhat too narrow.
 - Point deductions are supported through `data/deductions.csv` (`season,team,points`), but
@@ -158,7 +198,7 @@ python predict.py table --season 2025           # league table with tie-breaks
 python predict.py simulate                      # forecast the current season
 python predict.py simulate --season 2025 --as-of 2026-01-15    # forecast from a past date
 python predict.py backtest --season 2025        # walk-forward backtest
-python predict.py backtest --season 2025 --tune 2024           # tune on an earlier season first
+python predict.py backtest --season 2025 --tune 2022 2023 2024 # tune on earlier seasons first
 
 streamlit run app.py                            # the app
 python -m pytest                                # the tests
@@ -173,6 +213,7 @@ predict.py                command line (argparse with sub-commands)
 app.py                    Streamlit app
 predictor/data.py         download, clean, club names, new results, fixtures
 predictor/model.py        Dixon-Coles model
+predictor/market.py       expected goals implied by bookmaker odds
 predictor/table.py        league table and Süper Lig tie-break rules
 predictor/simulate.py     Monte Carlo season simulation
 predictor/evaluate.py     walk-forward backtest, scoring rules, calibration
