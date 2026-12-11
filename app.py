@@ -3,14 +3,16 @@
 Run with:  streamlit run app.py
 """
 
-from datetime import date, timedelta
+import hashlib
+from datetime import timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from predictor import data, evaluate, simulate, table
+from predictor import data, evaluate, market, simulate, table
 from predictor.charts import AQUA, BLUE, MUTED, ORANGE, percent
 from predictor.model import DixonColes
 
@@ -23,47 +25,80 @@ st.set_page_config(page_title="Süper Lig Predictor", layout="wide")
 
 # --- cached calculations ---------------------------------------------------
 # st.cache_data stores the result for each combination of arguments, so moving
-# a slider back to an earlier value does not recompute anything.
+# a slider back to an earlier value does not recompute anything. Every cached
+# function takes `version` (see data_version) as its first argument: when the
+# daily update adds new matches, the version changes and nothing old is reused.
+
+def data_version():
+    """Return a fingerprint of the data files and of the model code."""
+    digest = hashlib.sha1()
+    code = sorted(Path(data.__file__).parent.glob("*.py"))
+    for path in [data.MATCHES_CSV, data.FIXTURES_CSV, *code]:
+        if path.exists():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
 
 @st.cache_data
-def load_matches():
-    """Load data/matches.csv."""
-    return data.load_matches()
+def load_matches(version):
+    """Load data/matches.csv with the goals the betting market expected."""
+    return market.add_market_goals(data.load_matches())
 
 
 @st.cache_data
-def fit_model(as_of):
+def load_fixtures(version):
+    """Load data/fixtures.csv with the goals the betting market expects."""
+    return market.add_market_goals(data.load_fixtures())
+
+
+@st.cache_data
+def fit_model(version, as_of):
     """Fit the model on all matches before `as_of` (a date)."""
-    return DixonColes().fit(load_matches(), as_of)
+    return DixonColes().fit(load_matches(version), as_of)
 
 
 @st.cache_data
-def run_forecast(season, as_of, n_sims):
-    """Simulate the rest of `season` as seen on `as_of`."""
-    matches = load_matches()
+def run_forecast(version, season, as_of, n_sims, use_odds=False):
+    """Simulate the rest of `season` as seen on `as_of`.
+
+    With `use_odds`, upcoming fixtures that have bookmaker odds are simulated
+    from the market. Only for a forecast made today: odds published now were
+    not known on earlier dates.
+    """
+    matches = load_matches(version)
     teams = data.season_teams(matches, season)
     known = matches[(matches["season"] == season) & (matches["date"] < pd.Timestamp(as_of))]
-    return simulate.simulate_season(fit_model(as_of), known, teams, n_sims, RELEGATION,
-                                    table.load_deductions(season))
+    fixtures = None
+    if use_odds:
+        fixtures = load_fixtures(version)
+        fixtures = fixtures[fixtures["season"] == season]
+    return simulate.simulate_season(fit_model(version, as_of), known, teams, n_sims,
+                                    RELEGATION, table.load_deductions(season),
+                                    fixtures=fixtures)
 
 
 @st.cache_data
-def title_history(season, last_day):
+def title_history(version, season, last_day):
     """Title chance of every club every two weeks from the start of the season."""
     # Start the day after the first match, so the model always has something to learn from.
-    first_day = load_matches().query("season == @season")["date"].min().date() + timedelta(days=1)
+    season_rows = load_matches(version).query("season == @season")
+    first_day = season_rows["date"].min().date() + timedelta(days=1)
     days = pd.date_range(first_day, last_day, freq="14D").date.tolist()
     if days[-1] != last_day:
         days.append(last_day)
-    rows = {day: run_forecast(season, day, HISTORY_SIMS)[0].set_index("team")["champion"]
-            for day in days}
+    rows = {day: run_forecast(version, season, day, HISTORY_SIMS)[0]
+            .set_index("team")["champion"] for day in days}
     return pd.DataFrame(rows).T
 
 
 @st.cache_data
-def run_backtest(season):
+def run_backtest(version, season):
     """Walk-forward backtest of one season."""
-    return evaluate.walk_forward(load_matches(), season)
+    return evaluate.walk_forward(load_matches(version), season)
+
+
+# Computed again on every page view, which only costs reading a few files.
+VERSION = data_version()
 
 
 # --- small helpers -----------------------------------------------------------
@@ -100,11 +135,14 @@ def page_forecast(matches, season):
     as_of = st.slider("Forecast as of", first_day, last_day, last_day, format="DD MMM YYYY",
                       help="The model only sees matches played before this date.")
 
-    summary, position_probs = run_forecast(season, as_of, APP_SIMS)
+    today = as_of == last_day
+    summary, position_probs = run_forecast(VERSION, season, as_of, APP_SIMS, use_odds=today)
     played = int((rows["date"] < pd.Timestamp(as_of)).sum())
     total = len(summary) * (len(summary) - 1)
+    odds_note = (" Upcoming matches that already have bookmaker odds are simulated from the "
+                 "market, all others from the model." if today else "")
     st.caption(f"{played} matches played before {as_of:%d %B %Y}; the other {total - played} "
-               f"simulated {APP_SIMS:,} times.")
+               f"simulated {APP_SIMS:,} times.{odds_note}")
 
     shown = pd.DataFrame({
         "Club": summary["team"],
@@ -126,7 +164,7 @@ def page_forecast(matches, season):
                             list(position_probs.index), "Final position", "", 620))
 
     st.subheader("Title race over the season")
-    history = title_history(season, as_of)
+    history = title_history(VERSION, season, as_of)
     favourites = list(summary.sort_values("champion", ascending=False)["team"][:3])
     clubs = st.multiselect("Clubs", list(summary["team"]), default=favourites)
     fig = go.Figure()
@@ -136,6 +174,52 @@ def page_forecast(matches, season):
     st.plotly_chart(dark(fig))
     st.caption(f"One forecast every two weeks, {HISTORY_SIMS:,} simulations each. "
                "Each point uses only matches played before its date.")
+
+
+def page_next(matches, season):
+    """Upcoming fixtures: what the betting market and the model expect."""
+    st.title("Next matchweek")
+    fixtures = load_fixtures(VERSION)
+    if fixtures.empty:
+        st.info("No upcoming Süper Lig fixtures are listed at the moment. They usually "
+                "appear a few days before the next matchweek.")
+        return
+    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
+    comparison = market.compare_fixtures(model, fixtures)
+    st.markdown(
+        "For matches that already have odds, the **betting market** is the best forecast "
+        "there is: in every season tested it beat the model (see *Model accuracy*), because "
+        "it knows this week's injuries and line-ups. The **model** column shows what our "
+        "ratings alone would say; a big difference means the market knows something "
+        "recent that the ratings have not caught up with yet.")
+
+    def chances(row, who):
+        return " / ".join(percent(getattr(row, f"{who}_{s}")) for s in ("h", "d", "a"))
+
+    st.dataframe(pd.DataFrame({
+        "Date": [f"{day:%a %d %b}" for day in comparison["date"]],
+        "Match": [f"{row.home} – {row.away}" for row in comparison.itertuples()],
+        "Market 1 / X / 2": [chances(row, "market") for row in comparison.itertuples()],
+        "Model 1 / X / 2": [chances(row, "model") for row in comparison.itertuples()],
+    }), hide_index=True, width="stretch")
+
+    columns = st.columns(2)
+    for number, row in enumerate(comparison.itertuples()):
+        box = columns[number % 2]
+        box.markdown(f"**{row.home} – {row.away}** · {row.date:%a %d %b}")
+        labels = [f"{row.home} win", "Draw", f"{row.away} win"]
+        fig = go.Figure()
+        for who, name, colour in (("market", "Market", ORANGE), ("model", "Model", BLUE)):
+            values = [getattr(row, f"{who}_{s}") for s in ("h", "d", "a")]
+            fig.add_bar(y=labels, x=values, name=name, orientation="h", marker_color=colour,
+                        text=[percent(v) for v in values], textposition="outside")
+        fig.update_xaxes(tickformat=".0%", range=[0, 1], showticklabels=False)
+        fig.update_yaxes(autorange="reversed")
+        fig.update_layout(barmode="group", legend=dict(orientation="h", y=1.2, x=0),
+                          margin=dict(l=10, r=10, t=30, b=0))
+        box.plotly_chart(dark(fig, 230), key=f"next_{number}")
+        box.caption(f"Expected goals: market {row.market_xg_h:.2f} – {row.market_xg_a:.2f}, "
+                    f"model {row.model_xg_h:.2f} – {row.model_xg_a:.2f}")
 
 
 def page_match(matches, season):
@@ -148,7 +232,7 @@ def page_match(matches, season):
     away_options = [team for team in teams if team != home]
     away = right.selectbox("Away club", away_options)
 
-    model = fit_model(matches["date"].max().date() + timedelta(days=1))
+    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
     lam, mu = model.expected_goals(home, away)
     probs = model.outcome_probs(home, away)
 
@@ -174,7 +258,7 @@ def page_match(matches, season):
 def page_ratings(matches, season):
     """Attack against defence for every club of the season."""
     st.title("Club ratings")
-    model = fit_model(matches["date"].max().date() + timedelta(days=1))
+    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
     ratings = model.ratings()
     ratings = ratings[ratings["team"].isin(data.season_teams(matches, season))]
     ratings = ratings.reset_index(drop=True)
@@ -204,17 +288,20 @@ def page_accuracy(matches, season):
         if s >= 2018 and (matches["season"] == s).sum() == n * (n - 1):
             finished.append(int(s))
     chosen = st.selectbox("Season to test", finished[::-1], format_func=data.season_label)
-    predictions = run_backtest(chosen)
+    predictions = run_backtest(VERSION, chosen)
     scores = evaluate.score_table(predictions)
 
     st.markdown(
         f"Every one of the {len(predictions)} matches of {data.season_label(chosen)} was "
-        "predicted by a model that had only seen **earlier** matches. The model is compared "
-        "with a naive baseline (the league's usual home/draw/away frequencies) and with "
-        "bookmaker odds. The main score is the **ranked probability score**: lower is better, "
+        "predicted by models that had only seen **earlier** matches: one that learns from "
+        "results only, and the one this app uses, which learns from results and from the "
+        "goals the betting market expected. Both are compared with a naive baseline (the "
+        "league's usual home/draw/away frequencies) and with the bookmaker odds of the match "
+        "itself. The main score is the **ranked probability score**: lower is better, "
         "and it rewards probabilities that are close to what happened.")
     left, right = st.columns(2)
-    colours = {"Baseline": MUTED, "Dixon-Coles": BLUE, "Bookmakers": ORANGE}
+    colours = {"Baseline": MUTED, "Results only": AQUA, "Results + market": BLUE,
+               "Bookmakers": ORANGE}
     bars = go.Figure(go.Bar(x=scores["forecaster"], y=scores["rps"],
                             marker_color=[colours[name] for name in scores["forecaster"]],
                             text=scores["rps"].map("{:.4f}".format), textposition="outside"))
@@ -225,7 +312,7 @@ def page_accuracy(matches, season):
     curve = go.Figure()
     curve.add_scatter(x=[0, 1], y=[0, 1], mode="lines", name="Perfect",
                       line=dict(color=MUTED, dash="dash", width=1))
-    for key in ("model", "book"):
+    for key in ("results", "model", "book"):
         bins = evaluate.calibration(predictions, key)
         bins = bins[bins["count"] >= 10]
         name = evaluate.FORECASTERS[key]
@@ -242,9 +329,11 @@ def page_accuracy(matches, season):
     st.dataframe(shown.style.format({"RPS": "{:.4f}", "Log loss": "{:.4f}",
                                      "Brier": "{:.4f}", "Accuracy": "{:.1%}"}))
     st.markdown(
-        "**How to read this.** The model is clearly better than the baseline and a little "
-        "worse than the bookmakers. That is expected: bookmakers know about injuries, "
-        "transfers and line-ups, while the model only sees results. On the calibration "
+        "**How to read this.** Learning from market goals makes the model better than "
+        "learning from results only, in every season since 2018/19. The bookmakers' own odds "
+        "for a match are still a little better, because they also know that week's injuries "
+        "and line-ups; but odds only exist for the next few days, while the model can "
+        "predict every match until the end of the season. On the calibration "
         "chart, points on the dashed line mean that events given, say, a 30% chance really "
         "happened about 30% of the time.")
 
@@ -259,12 +348,18 @@ goals are Poisson distributed with
 - home goals: `λ = exp(intercept + home_adv + attack[home] + defence[away])`
 - away goals: `μ = exp(intercept + attack[away] + defence[home])`
 
-and a correction `τ` for the low scores 0-0, 1-0, 0-1 and 1-1. Recent matches count more
-(a match one year old has about half the weight), and a ridge penalty pulls clubs with few
-matches towards the league average.
+and a correction `τ` for the low scores 0-0, 1-0, 0-1 and 1-1.
+
+**Results + market.** Before every match, the home/draw/away and over/under 2.5 goals
+odds tell us how many goals the betting market expected from each side. The model does
+not learn from the real goals alone, but from 20% real goals + 80% market goals. A lucky
+1-0 then counts less, and the market's knowledge of injuries, transfers and line-ups
+flows into the ratings. Recent matches count more (a match ten weeks old has half the
+weight). These settings were chosen on the seasons 2022/23 to 2024/25 only.
 
 **The forecast.** Every remaining fixture is simulated thousands of times from the model's
-score probabilities. Each simulated table is ranked with the Süper Lig tie-break rules
+score probabilities; fixtures of the coming days that already have bookmaker odds are
+simulated from the market's probabilities instead. Each simulated table is ranked with the Süper Lig tie-break rules
 (head-to-head first), and the percentages are simply how often something happened.
 
 **The data.** {len(matches):,} Süper Lig matches from {matches['date'].min():%B %Y} to
@@ -283,6 +378,7 @@ club really is.
 
 PAGES = {
     "Season forecast": page_forecast,
+    "Next matchweek": page_next,
     "Match predictor": page_match,
     "Club ratings": page_ratings,
     "Model accuracy": page_accuracy,
@@ -292,12 +388,13 @@ PAGES = {
 
 def main():
     """Draw the sidebar and the chosen page."""
-    matches = load_matches()
+    matches = load_matches(VERSION)
     seasons = sorted(matches["season"].unique(), reverse=True)
     st.sidebar.title("Süper Lig Predictor")
     page = st.sidebar.radio("Page", list(PAGES))
     season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label))
-    st.sidebar.caption(f"Data up to {matches['date'].max():%d %B %Y}")
+    st.sidebar.caption(f"Results up to {matches['date'].max():%d %B %Y}. "
+                       "New results are added automatically every day.")
     PAGES[page](matches, season)
 
 

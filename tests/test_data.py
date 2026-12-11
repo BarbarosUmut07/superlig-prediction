@@ -55,3 +55,62 @@ def test_awarded_matches_are_marked():
         "away": ["Konyaspor", "Konyaspor", "Kasımpaşa"],
     })
     assert list(data.mark_awarded(matches)["awarded"]) == [False, True, False]
+
+
+def results(rows, season=2026):
+    """Build a small results table in the layout of data/matches.csv."""
+    table = pd.DataFrame(rows, columns=["date", "home", "away", "hg", "ag"])
+    table["date"] = pd.to_datetime(table["date"])
+    table.insert(0, "season", season)
+    for column in ["odds_h", "odds_d", "odds_a", "odds_over", "odds_under"]:
+        table[column] = 2.0
+    return data.mark_awarded(table)[data.COLUMNS]
+
+
+def test_pick_odds_fills_gaps_from_the_next_bookmaker():
+    raw = pd.DataFrame({"AvgH": [1.5, None], "AvgD": [4.0, None], "AvgA": [6.0, None],
+                        "B365H": [1.4, 2.5], "B365D": [4.2, 3.2], "B365A": [7.0, 2.9]})
+    odds, found = data.pick_odds(raw, data.ODDS_COLUMN_SETS, ["odds_h", "odds_d", "odds_a"])
+    assert found == ["AvgH", "B365H"]
+    assert list(odds.iloc[0]) == [1.5, 4.0, 6.0]  # market average when it exists
+    assert list(odds.iloc[1]) == [2.5, 3.2, 2.9]  # Bet365 fills the gap
+
+
+def test_merge_season_adds_new_results():
+    old = results([("2026-08-14", "Galatasaray", "Konyaspor", 2, 0)])
+    fresh = results([("2026-08-14", "Galatasaray", "Konyaspor", 2, 0),
+                     ("2026-08-21", "Konyaspor", "Galatasaray", 1, 1)]).drop(columns="awarded")
+    merged, added = data.merge_season(old, fresh, 2026)
+    assert added == 1
+    assert len(merged) == 2
+    assert list(merged.columns) == data.COLUMNS
+
+
+def test_merge_season_never_deletes_results():
+    old = results([("2026-08-14", "Galatasaray", "Konyaspor", 2, 0),
+                   ("2026-08-21", "Konyaspor", "Galatasaray", 1, 1)])
+    broken = old.iloc[:1].drop(columns="awarded")  # a half-empty download
+    merged, added = data.merge_season(old, broken, 2026)
+    assert added == 0
+    assert len(merged) == 2
+
+
+def test_parse_fixtures_keeps_only_unplayed_super_lig_matches(tmp_path):
+    path = tmp_path / "fixtures.csv"
+    lines = [
+        "Div,Date,Time,HomeTeam,AwayTeam,AvgH,AvgD,AvgA,Avg>2.5,Avg<2.5",
+        "B1,12/12/2026,15:00,Genk,Antwerp,1.6,4.1,5.0,1.6,2.3",
+        "T1,13/12/2026,16:00,Fenerbahce,Trabzonspor,1.74,4.03,3.79,1.41,2.74",
+        "T1,12/12/2026,13:00,Buyuksehyr,Goztep,2.1,3.5,3.3,1.8,1.9",
+        "T1,05/12/2026,16:00,Galatasaray,Konyaspor,1.2,6.0,12.0,1.3,3.2",
+    ]
+    # The real file starts with a UTF-8 byte order mark.
+    path.write_bytes(b"\xef\xbb\xbf" + "\n".join(lines).encode("latin-1"))
+    played = results([("2026-12-05", "Galatasaray", "Konyaspor", 3, 0)])
+
+    fixtures = data.parse_fixtures(path, played)
+    assert list(fixtures.columns) == data.FIXTURE_COLUMNS
+    assert list(zip(fixtures["home"], fixtures["away"])) == [
+        ("Başakşehir", "Göztepe"), ("Fenerbahçe", "Trabzonspor")]  # sorted by date
+    assert list(fixtures.iloc[1][["odds_h", "odds_over", "odds_under"]]) == [1.74, 1.41, 2.74]
+    assert set(fixtures["season"]) == {2026}

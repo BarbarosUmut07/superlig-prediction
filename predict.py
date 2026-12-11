@@ -2,11 +2,14 @@
 
 Usage:
     python predict.py fetch [--first 2015] [--last 2026]
+    python predict.py update [--sims 10000]
+    python predict.py next
     python predict.py ratings [--as-of YYYY-MM-DD]
     python predict.py match <home> <away> [--as-of YYYY-MM-DD]
     python predict.py table [--season 2026] [--as-of YYYY-MM-DD]
     python predict.py simulate [--season 2026] [--as-of YYYY-MM-DD] [--sims 10000] [--relegation 3]
-    python predict.py backtest [--season 2025] [--tune 2024] [--xi 0.0019] [--ridge 4]
+    python predict.py backtest [--season 2025] [--tune 2022 2023 2024]
+                               [--xi 0.01] [--ridge 0.25] [--market-weight 0.8]
 """
 
 import argparse
@@ -17,14 +20,25 @@ import numpy as np
 
 import pandas as pd
 
-from predictor import charts, data, evaluate, simulate, table
+from predictor import charts, data, evaluate, market, simulate, table
 from predictor.model import DixonColes
 
 
+def load():
+    """Load all results together with the goals the betting market expected."""
+    return market.add_market_goals(data.load_matches())
+
+
+def load_fixtures():
+    """Load the upcoming fixtures together with the goals the market expects."""
+    return market.add_market_goals(data.load_fixtures())
+
+
 def fit_model(matches, as_of):
-    """Fit a Dixon-Coles model on all matches before `as_of` (None = all matches)."""
+    """Fit the model on all matches before `as_of` (None = all matches)."""
     model = DixonColes().fit(matches, as_of)
-    print(f"Model fitted on matches before {model.as_of:%Y-%m-%d}: "
+    print(f"Model fitted on matches before {model.as_of:%Y-%m-%d} "
+          f"({1 - model.market_weight:.0%} results, {model.market_weight:.0%} market goals): "
           f"home advantage {model.home_adv:.3f} (x{np.exp(model.home_adv):.2f} goals), "
           f"rho {model.rho:.3f}\n")
     return model
@@ -44,9 +58,49 @@ def cmd_fetch(args):
     print(f"\nSaved {len(matches)} matches to {data.MATCHES_CSV}")
 
 
+def print_new_results(old, new):
+    """Print the matches that are in `new` but not in `old`."""
+    key = ["season", "home", "away"]
+    added = new.merge(old[key], on=key, how="left", indicator=True)
+    added = added[added["_merge"] == "left_only"]
+    for row in added.itertuples():
+        print(f"  {row.date:%Y-%m-%d}  {row.home} {row.hg}-{row.ag} {row.away}")
+
+
+def print_fixtures(fixtures):
+    """Print the upcoming fixtures with the bookmakers' odds."""
+    print(f"{'date':<12}{'home':<16}{'away':<16}{'1':>6}{'X':>6}{'2':>6}{'>2.5':>6}{'<2.5':>6}")
+    for row in fixtures.itertuples():
+        print(f"{row.date:%Y-%m-%d}  {row.home:<16}{row.away:<16}{row.odds_h:>6.2f}"
+              f"{row.odds_d:>6.2f}{row.odds_a:>6.2f}{row.odds_over:>6.2f}{row.odds_under:>6.2f}")
+
+
+def cmd_update(args):
+    """Add the newest results and fixtures, then redo the forecast of the current season."""
+    old = data.load_matches()
+    matches, added = data.update_matches()
+    print(f"\n{added} new matches, {len(matches)} in total, last one on "
+          f"{matches['date'].max():%Y-%m-%d}")
+    print_new_results(old, matches)
+
+    print("\nUpcoming fixtures:")
+    fixtures = data.update_fixtures(matches)
+    if len(fixtures):
+        print_fixtures(fixtures)
+    else:
+        print("  none listed at the moment")
+    print(f"Saved {len(fixtures)} fixtures to {data.FIXTURES_CSV}\n")
+
+    matches = market.add_market_goals(matches)
+    season = int(matches["season"].max())
+    forecast_season(matches, season, None, args.sims, args.relegation)
+    print()
+    next_round(matches)
+
+
 def cmd_ratings(args):
     """Print attack, defence and overall rating of the season's clubs."""
-    matches = data.load_matches()
+    matches = load()
     model = fit_model(matches, args.as_of)
     teams = data.season_teams(matches, season_on(matches, args.as_of))
     table = model.ratings()
@@ -59,13 +113,13 @@ def cmd_ratings(args):
         print(f"\nNo matches yet (treated as slightly below average): {', '.join(missing)}")
     path = charts.ratings_chart(
         table, "Süper Lig club ratings",
-        f"Dixon-Coles model fitted on matches before {model.as_of:%d %b %Y}")
+        f"Model fitted on results and market odds before {model.as_of:%d %b %Y}")
     print(f"\nChart saved to {path}")
 
 
 def cmd_match(args):
     """Predict one match: expected goals, outcome chances and likely scores."""
-    matches = data.load_matches()
+    matches = load()
     season = season_on(matches, args.as_of)
     all_teams = sorted(set(matches["home"]) | set(matches["away"]))
 
@@ -152,35 +206,76 @@ def print_comparison(summary, final_table):
     print(f"\nAverage points error per club: {np.mean(errors):.1f}")
 
 
-def cmd_simulate(args):
-    """Simulate the rest of a season and print each club's chances."""
-    matches = data.load_matches()
-    season = args.season if args.season is not None else season_on(matches, args.as_of)
+def forecast_season(matches, season, as_of, n_sims, relegation):
+    """Simulate the rest of `season` as seen on `as_of`, print and save the forecast.
+
+    For a forecast made today (`as_of` None), the upcoming fixtures that have
+    bookmaker odds are simulated from the market instead of the model.
+    """
     teams = data.season_teams(matches, season)
     if not teams:
         sys.exit(f"Error: no matches for season {season}")
     deductions = table.load_deductions(season)
-    known = season_matches(matches, season, args.as_of)
-    model = fit_model(matches, args.as_of)
+    known = season_matches(matches, season, as_of)
+    model = fit_model(matches, as_of)
+    fixtures = None
+    if as_of is None:
+        fixtures = load_fixtures()
+        fixtures = fixtures[fixtures["season"] == season]
 
     left = len(teams) * (len(teams) - 1) - len(known)
+    with_odds = 0 if fixtures is None else int(fixtures["xg_h"].notna().sum())
     print(f"Süper Lig {data.season_label(season)}: {len(known)} matches played, "
-          f"{left} simulated {args.sims} times\n")
+          f"{left} simulated {n_sims} times ({with_odds} of them from bookmaker odds)\n")
     summary, position_probs = simulate.simulate_season(
-        model, known, teams, args.sims, args.relegation, deductions)
+        model, known, teams, n_sims, relegation, deductions, fixtures=fixtures)
     print_forecast(summary)
 
     charts.OUTPUT_DIR.mkdir(exist_ok=True)
     summary.to_csv(charts.OUTPUT_DIR / f"forecast_{season}.csv", index=False)
     position_probs.to_csv(charts.OUTPUT_DIR / f"positions_{season}.csv", index_label="team")
     title = f"Süper Lig {data.season_label(season)} forecast"
-    subtitle = (f"{args.sims:,} simulations of the remaining {left} matches, "
+    subtitle = (f"{n_sims:,} simulations of the remaining {left} matches, "
                 f"model fitted on matches before {model.as_of:%d %b %Y}")
     charts.forecast_chart(summary, title, subtitle, f"forecast_{season}.png")
     charts.position_heatmap(position_probs, title, subtitle, f"positions_{season}.png")
     print(f"\nSaved forecast_{season} and positions_{season} (.csv and .png) "
           f"to {charts.OUTPUT_DIR}")
+    return summary, teams, deductions
 
+
+def next_round(matches):
+    """Print and save model and market predictions for the upcoming fixtures."""
+    fixtures = load_fixtures()
+    if fixtures.empty:
+        print("No upcoming fixtures listed at the moment.")
+        return
+    model = fit_model(matches, None)
+    comparison = market.compare_fixtures(model, fixtures)
+    print(f"{'':<11}{'':<32}{'market':^20}{'model':^20}")
+    print(f"{'date':<11}{'match':<32}{'1':>6}{'X':>7}{'2':>7}{'1':>6}{'X':>7}{'2':>7}")
+    for row in comparison.itertuples():
+        print(f"{row.date:%Y-%m-%d} {row.home + ' - ' + row.away:<32}"
+              f"{row.market_h:>6.0%}{row.market_d:>7.0%}{row.market_a:>7.0%}"
+              f"{row.model_h:>6.0%}{row.model_d:>7.0%}{row.model_a:>7.0%}")
+    charts.OUTPUT_DIR.mkdir(exist_ok=True)
+    path = charts.OUTPUT_DIR / "next_round.csv"
+    comparison.to_csv(path, index=False, encoding="utf-8", float_format="%.4f")
+    print(f"\nThe market's numbers are the better forecast for these matches (see README).")
+    print(f"Saved to {path}")
+
+
+def cmd_next(args):
+    """Show the upcoming fixtures: what the market expects and what the model expects."""
+    next_round(load())
+
+
+def cmd_simulate(args):
+    """Simulate the rest of a season and print each club's chances."""
+    matches = load()
+    season = args.season if args.season is not None else season_on(matches, args.as_of)
+    summary, teams, deductions = forecast_season(matches, season, args.as_of, args.sims,
+                                                 args.relegation)
     whole_season = season_matches(matches, season)
     is_finished = len(whole_season) == len(teams) * (len(teams) - 1)
     if args.as_of is not None and is_finished:
@@ -188,15 +283,16 @@ def cmd_simulate(args):
 
 
 # Values tried by `backtest --tune`.
-XI_GRID = [0.0005, 0.001, 0.0019, 0.003, 0.005]
-RIDGE_GRID = [0.5, 1.0, 2.0, 4.0, 8.0]
+XI_GRID = [0.005, 0.01, 0.015]
+RIDGE_GRID = [0.15, 0.25, 0.5]
+WEIGHT_GRID = [0.5, 0.8, 1.0]
 
 
 def print_scores(scores):
     """Print the score table of the three forecasters."""
-    print(f"{'forecaster':<13}{'RPS':>8}{'log loss':>10}{'Brier':>8}{'accuracy':>10}")
+    print(f"{'forecaster':<18}{'RPS':>8}{'log loss':>10}{'Brier':>8}{'accuracy':>10}")
     for row in scores.itertuples():
-        print(f"{row.forecaster:<13}{row.rps:>8.4f}{row.log_loss:>10.4f}{row.brier:>8.4f}"
+        print(f"{row.forecaster:<18}{row.rps:>8.4f}{row.log_loss:>10.4f}{row.brier:>8.4f}"
               f"{row.accuracy:>10.1%}")
 
 
@@ -210,34 +306,36 @@ def print_calibration(predictions, forecaster):
 
 def cmd_backtest(args):
     """Walk-forward backtest of one season against the baseline and the bookmakers."""
-    matches = data.load_matches()
-    xi, ridge = args.xi, args.ridge
-    if args.tune is not None:
-        if args.tune >= args.season:
-            sys.exit("Error: --tune must be an earlier season than --season, "
+    matches = load()
+    xi, ridge, weight = args.xi, args.ridge, args.market_weight
+    if args.tune:
+        if max(args.tune) >= args.season:
+            sys.exit("Error: --tune must be earlier seasons than --season, "
                      "otherwise the test season would help choose the parameters")
-        print(f"Grid search on {data.season_label(args.tune)} "
-              f"({len(XI_GRID) * len(RIDGE_GRID)} backtests) ...")
-        grid = evaluate.grid_search(matches, args.tune, XI_GRID, RIDGE_GRID)
-        print(f"{'xi':>8}{'ridge':>7}{'RPS':>9}")
+        labels = ", ".join(data.season_label(s) for s in args.tune)
+        print(f"Grid search on {labels} "
+              f"({len(XI_GRID) * len(RIDGE_GRID) * len(WEIGHT_GRID)} settings) ...")
+        grid = evaluate.grid_search(matches, args.tune, XI_GRID, RIDGE_GRID, WEIGHT_GRID)
+        print(f"{'xi':>8}{'ridge':>7}{'market':>8}{'mean RPS':>10}")
         for row in grid.itertuples():
-            print(f"{row.xi:>8}{row.ridge:>7}{row.rps:>9.4f}")
-        xi, ridge = float(grid.loc[0, "xi"]), float(grid.loc[0, "ridge"])
-        print(f"Best on {data.season_label(args.tune)}: xi={xi}, ridge={ridge}\n")
+            print(f"{row.xi:>8}{row.ridge:>7}{row.market_weight:>8}{row.rps:>10.4f}")
+        xi, ridge, weight = (float(grid.loc[0, column])
+                             for column in ("xi", "ridge", "market_weight"))
+        print(f"Best on {labels}: xi={xi}, ridge={ridge}, market weight={weight}\n")
 
-    predictions = evaluate.walk_forward(matches, args.season, xi, ridge)
+    predictions = evaluate.walk_forward(matches, args.season, xi, ridge, weight)
     print(f"Backtest {data.season_label(args.season)}: {len(predictions)} matches, "
-          f"xi={xi}, ridge={ridge}\n")
+          f"xi={xi}, ridge={ridge}, market weight={weight}\n")
     print_scores(evaluate.score_table(predictions))
-    print_calibration(predictions, "model")
-    print_calibration(predictions, "book")
+    for forecaster in ("results", "model", "book"):
+        print_calibration(predictions, forecaster)
 
     charts.OUTPUT_DIR.mkdir(exist_ok=True)
     path = charts.OUTPUT_DIR / f"backtest_{args.season}.csv"
     predictions.to_csv(path, index=False, encoding="utf-8", float_format="%.4f")
     print(f"\nSaved predictions to {path}")
     calibrations = {evaluate.FORECASTERS[key]: evaluate.calibration(predictions, key)
-                    for key in ("model", "book")}
+                    for key in ("results", "model", "book")}
     chart = charts.backtest_chart(
         evaluate.score_table(predictions), calibrations,
         f"Backtest {data.season_label(args.season)}",
@@ -261,6 +359,15 @@ def build_parser():
     fetch.add_argument("--last", type=int, default=None,
                        help="last season (start year), default: current season")
     fetch.set_defaults(run=cmd_fetch)
+
+    update = commands.add_parser(
+        "update", help="add the newest results and fixtures, then redo the forecast")
+    update.add_argument("--sims", type=int, default=10_000, help="number of simulations")
+    update.add_argument("--relegation", type=int, default=3, help="number of relegated clubs")
+    update.set_defaults(run=cmd_update)
+
+    upcoming = commands.add_parser("next", help="model and market for the upcoming fixtures")
+    upcoming.set_defaults(run=cmd_next)
 
     ratings = commands.add_parser("ratings", help="show club ratings")
     ratings.add_argument("--as-of", type=parse_date, default=None,
@@ -290,10 +397,12 @@ def build_parser():
 
     backtest = commands.add_parser("backtest", help="test the model on a past season")
     backtest.add_argument("--season", type=int, default=2025, help="season to test (start year)")
-    backtest.add_argument("--tune", type=int, default=None, metavar="SEASON",
-                          help="first choose xi and ridge by grid search on this earlier season")
-    backtest.add_argument("--xi", type=float, default=0.0019, help="time decay per day")
-    backtest.add_argument("--ridge", type=float, default=4.0, help="ridge penalty")
+    backtest.add_argument("--tune", type=int, nargs="+", default=None, metavar="SEASON",
+                          help="first choose the settings by grid search on earlier seasons")
+    backtest.add_argument("--xi", type=float, default=0.01, help="time decay per day")
+    backtest.add_argument("--ridge", type=float, default=0.25, help="ridge penalty")
+    backtest.add_argument("--market-weight", type=float, default=0.8,
+                          help="share of market goals in what the model learns from")
     backtest.set_defaults(run=cmd_backtest)
     return parser
 

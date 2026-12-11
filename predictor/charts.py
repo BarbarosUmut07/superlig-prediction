@@ -243,7 +243,8 @@ def backtest_chart(scores, calibrations, title, subtitle, filename):
     forecaster name to its table from evaluate.calibration.
     """
     apply_theme()
-    colours = {"Baseline": MUTED, "Dixon-Coles": BLUE, "Bookmakers": ORANGE}
+    colours = {"Baseline": MUTED, "Results only": AQUA, "Results + market": BLUE,
+               "Bookmakers": ORANGE}
     fig, (bars, curve) = plt.subplots(1, 2, figsize=(12, 5.2),
                                       gridspec_kw={"width_ratios": [1, 1.25], "wspace": 0.25})
     header(fig, title, subtitle)

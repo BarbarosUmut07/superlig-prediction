@@ -29,10 +29,13 @@ def play_league(n_seasons, seed=0):
         rng.shuffle(pairs)
         for number, (home, away) in enumerate(pairs):
             cell = rng.choice(121, p=model.score_matrix(home, away).ravel())
+            lam, mu = model.expected_goals(home, away)
             rows.append({
                 "season": 2000 + season, "date": day + pd.Timedelta(days=7 * (number // 3)),
                 "home": home, "away": away, "hg": cell // 11, "ag": cell % 11,
                 "odds_h": 2.2, "odds_d": 3.3, "odds_a": 3.4, "awarded": False,
+                # A perfectly informed market: it expects exactly the true goals.
+                "xg_h": lam, "xg_a": mu,
             })
     return pd.DataFrame(rows)
 

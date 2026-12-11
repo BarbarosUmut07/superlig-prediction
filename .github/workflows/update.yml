@@ -1,0 +1,47 @@
+# Adds the newest Süper Lig results and fixtures every day and redoes the forecast.
+# If anything changed, the new files are committed to main; Streamlit Community
+# Cloud then redeploys the app by itself.
+name: Daily update
+
+on:
+  schedule:
+    - cron: "17 5 * * *"  # every day at 05:17 UTC (08:17 in Turkey)
+  workflow_dispatch:      # "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write         # needed to push the commit
+
+concurrency:
+  group: daily-update     # never run two updates at the same time
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download new results and fixtures, redo the forecast
+        run: python predict.py update
+
+      - name: Run the tests
+        run: pytest -q
+
+      - name: Commit and push if anything changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data output
+          if git diff --cached --quiet; then
+            echo "Nothing new."
+            exit 0
+          fi
+          git commit -m "Update results and forecast ($(date -u +%Y-%m-%d))"
+          git push

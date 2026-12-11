@@ -1,10 +1,13 @@
 """Walk-forward backtest, scoring rules and calibration.
 
-Three forecasters are compared on exactly the same matches:
+Four forecasters are compared on exactly the same matches:
 
-    base   the league's home/draw/away frequencies in earlier seasons,
-    model  the Dixon-Coles model, refitted before every match day,
-    book   bookmaker odds turned into probabilities.
+    base     the league's home/draw/away frequencies in earlier seasons,
+    results  the Dixon-Coles model learning from results only,
+    model    the Dixon-Coles model learning from results and market goals,
+    book     bookmaker odds of the match itself turned into probabilities.
+
+Both models are refitted before every match day on earlier matches only.
 
 Probabilities are always in the order (home win, draw, away win) and the
 outcome of a match is coded 0 = home win, 1 = draw, 2 = away win.
@@ -13,9 +16,11 @@ outcome of a match is coded 0 = home win, 1 = draw, 2 = away win.
 import numpy as np
 import pandas as pd
 
-from predictor.model import DixonColes
+from predictor.market import add_market_goals
+from predictor.model import RESULTS_ONLY, DixonColes
 
-FORECASTERS = {"base": "Baseline", "model": "Dixon-Coles", "book": "Bookmakers"}
+FORECASTERS = {"base": "Baseline", "results": "Results only", "model": "Results + market",
+               "book": "Bookmakers"}
 SUFFIXES = ["h", "d", "a"]
 
 
@@ -74,7 +79,7 @@ def baseline_probs(matches, season):
     return np.bincount(outcomes(earlier), minlength=3) / len(earlier)
 
 
-def walk_forward(matches, season, xi=0.0019, ridge=4.0):
+def walk_forward(matches, season, xi=0.01, ridge=0.25, market_weight=0.8):
     """Predict every match of `season` using only matches played before its day.
 
     For each match day the model is refitted (warm start from the previous
@@ -85,16 +90,21 @@ def walk_forward(matches, season, xi=0.0019, ridge=4.0):
     test = matches[(matches["season"] == season) & ~matches["awarded"]]
     test = test.dropna(subset=["odds_h", "odds_d", "odds_a"])
     base = baseline_probs(matches, season)
-    model = DixonColes(xi, ridge)
+    model = DixonColes(xi, ridge, market_weight)
+    results_model = DixonColes(**RESULTS_ONLY)
+    if "xg_h" not in matches.columns:
+        matches = add_market_goals(matches)
 
     days = []
     for day, day_matches in test.groupby("date"):
+        pairs = list(zip(day_matches["home"], day_matches["away"]))
         model.fit(matches, as_of=day)
-        model_probs = [model.outcome_probs(home, away)
-                       for home, away in zip(day_matches["home"], day_matches["away"])]
+        results_model.fit(matches, as_of=day)
         rows = day_matches[["date", "home", "away", "hg", "ag"]].copy()
         rows["outcome"] = outcomes(day_matches)
-        rows[["model_h", "model_d", "model_a"]] = model_probs
+        rows[["results_h", "results_d", "results_a"]] = [results_model.outcome_probs(*pair)
+                                                         for pair in pairs]
+        rows[["model_h", "model_d", "model_a"]] = [model.outcome_probs(*pair) for pair in pairs]
         rows[["book_h", "book_d", "book_a"]] = bookmaker_probs(day_matches)
         rows[["base_h", "base_d", "base_a"]] = base
         days.append(rows)
@@ -145,16 +155,24 @@ def calibration(predictions, forecaster, n_bins=5):
     return pd.DataFrame(rows)
 
 
-def grid_search(matches, season, xis, ridges):
-    """Backtest the model on `season` for every (xi, ridge) pair.
+def grid_search(matches, seasons, xis, ridges, weights):
+    """Backtest the model on `seasons` for every (xi, ridge, market weight) combination.
 
-    Returns a table sorted by RPS, best first. Use an earlier season here and
-    judge the winner on a later one that played no part in the choice.
+    Returns a table sorted by the mean RPS over the seasons, best first. Use
+    earlier seasons here and judge the winner on a later one that played no
+    part in the choice.
     """
+    if "xg_h" not in matches.columns:
+        matches = add_market_goals(matches)
     rows = []
     for xi in xis:
         for ridge in ridges:
-            predictions = walk_forward(matches, season, xi, ridge)
-            score = rps(probs_of(predictions, "model"), predictions["outcome"].to_numpy())
-            rows.append({"xi": xi, "ridge": ridge, "rps": score})
+            for weight in weights:
+                scores = []
+                for season in seasons:
+                    predictions = walk_forward(matches, season, xi, ridge, weight)
+                    scores.append(rps(probs_of(predictions, "model"),
+                                      predictions["outcome"].to_numpy()))
+                rows.append({"xi": xi, "ridge": ridge, "market_weight": weight,
+                             "rps": float(np.mean(scores))})
     return pd.DataFrame(rows).sort_values("rps").reset_index(drop=True)

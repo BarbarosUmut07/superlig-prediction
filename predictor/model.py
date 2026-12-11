@@ -15,6 +15,17 @@ independent Poisson goals get slightly wrong.
 
 A positive attack means "scores more than average"; a positive defence means
 "concedes more than average", so a good defence is negative.
+
+With `market_weight` above 0 the model does not learn from the real goals
+alone but from a mix of the real goals and the goals the betting market
+expected before the match (see predictor/market.py):
+
+    goals used = (1 - market_weight) * real goals + market_weight * market goals
+
+A lucky 1-0 then counts less, and the market's knowledge of injuries,
+line-ups and transfers flows into the ratings. The Poisson likelihood works
+just as well with such non-whole numbers. The low-score correction tau always
+uses the real score.
 """
 
 import numpy as np
@@ -23,6 +34,10 @@ from scipy.optimize import minimize
 from scipy.stats import poisson
 
 MAX_GOALS = 10
+
+# Settings of the classic model that learns from results only, chosen in the
+# first version of this project (see README). Kept for comparison.
+RESULTS_ONLY = {"xi": 0.0019, "ridge": 4.0, "market_weight": 0.0}
 
 # Strength of a club the model has never seen (just promoted, no history).
 # The 33 clubs promoted to the Süper Lig since 2016 scored about 11% fewer and
@@ -69,12 +84,17 @@ def tau_gradient(x, y, lam, mu, rho):
     return d_log_lam, d_log_mu, d_rho
 
 
-def negative_log_likelihood(params, home, away, hg, ag, weights, n_teams, ridge):
+def negative_log_likelihood(params, home, away, hg, ag, weights, n_teams, ridge,
+                            goals_h=None, goals_a=None):
     """Return the penalised, weighted negative log-likelihood and its gradient.
 
     `params` is one flat vector: attack (n), defence (n), intercept, home_adv, rho.
-    `home` and `away` are club indices, `hg` and `ag` the goals of each match.
+    `home` and `away` are club indices, `hg` and `ag` the real score of each
+    match. `goals_h` and `goals_a` are the goals the Poisson part learns from
+    (default: the real score; with market blending, a mix).
     """
+    goals_h = hg if goals_h is None else goals_h
+    goals_a = ag if goals_a is None else goals_a
     attack = params[:n_teams]
     defence = params[n_teams:2 * n_teams]
     intercept, home_adv, rho = params[2 * n_teams:]
@@ -85,16 +105,16 @@ def negative_log_likelihood(params, home, away, hg, ag, weights, n_teams, ridge)
     # tau can only be <= 0 for absurd parameter values; keep the log defined.
     t = np.maximum(tau(hg, ag, lam, mu, rho), 1e-10)
 
-    # log of tau * Poisson(hg; lam) * Poisson(ag; mu), without the constant
-    # -log(hg!) - log(ag!), which does not depend on the parameters.
-    log_lik = np.log(t) + hg * log_lam - lam + ag * log_mu - mu
+    # log of tau * Poisson(goals_h; lam) * Poisson(goals_a; mu), without the
+    # constant -log(goals_h!) - log(goals_a!), which does not depend on the parameters.
+    log_lik = np.log(t) + goals_h * log_lam - lam + goals_a * log_mu - mu
     penalty = ridge * (np.sum(attack ** 2) + np.sum(defence ** 2))
     value = -np.sum(weights * log_lik) + penalty
 
     # Gradient. For one match, d log_lik / d log_lam = (hg - lam) + tau part.
     t_lam, t_mu, t_rho = tau_gradient(hg, ag, lam, mu, rho)
-    g_lam = weights * (hg - lam + t_lam / t)
-    g_mu = weights * (ag - mu + t_mu / t)
+    g_lam = weights * (goals_h - lam + t_lam / t)
+    g_mu = weights * (goals_a - mu + t_mu / t)
     # attack[i] appears in lam when i is at home and in mu when i is away;
     # defence[i] appears in mu when i is at home and in lam when i is away.
     g_attack = np.bincount(home, g_lam, n_teams) + np.bincount(away, g_mu, n_teams)
@@ -110,13 +130,16 @@ def negative_log_likelihood(params, home, away, hg, ag, weights, n_teams, ridge)
 class DixonColes:
     """Dixon-Coles model with time decay and a ridge penalty.
 
-    xi:    time decay per day; a match d days old gets weight exp(-xi * d).
-    ridge: penalty on attack² and defence², pulls clubs towards average.
+    xi:            time decay per day; a match d days old gets weight exp(-xi * d).
+    ridge:         penalty on attack² and defence², pulls clubs towards average.
+    market_weight: share of the market's expected goals in the goals the model
+                   learns from (0 = real results only, 1 = market only).
     """
 
-    def __init__(self, xi=0.0019, ridge=4.0):
+    def __init__(self, xi=0.01, ridge=0.25, market_weight=0.8):
         self.xi = xi
         self.ridge = ridge
+        self.market_weight = market_weight
         self.attack = {}
         self.defence = {}
         self.intercept = 0.0
@@ -130,7 +153,12 @@ class DixonColes:
         `as_of` defaults to the day after the latest match. Awarded (unplayed)
         matches are ignored. With `warm_start` the previous parameters are the
         starting point, which makes refitting after a few new matches fast.
+        With a market weight, `matches` needs the columns `xg_h` and `xg_a`
+        (see market.add_market_goals); matches where they are empty (no odds)
+        use the real goals.
         """
+        if self.market_weight > 0 and "xg_h" not in matches.columns:
+            raise ValueError("market goals missing: use market.add_market_goals(matches)")
         if as_of is None:
             as_of = matches["date"].max() + pd.Timedelta(days=1)
         as_of = pd.Timestamp(as_of)
@@ -146,6 +174,11 @@ class DixonColes:
         away = train["away"].map(index).to_numpy()
         hg = train["hg"].to_numpy()
         ag = train["ag"].to_numpy()
+        goals_h, goals_a = hg, ag
+        if self.market_weight > 0:
+            w = self.market_weight
+            goals_h = np.where(train["xg_h"].isna(), hg, (1 - w) * hg + w * train["xg_h"])
+            goals_a = np.where(train["xg_a"].isna(), ag, (1 - w) * ag + w * train["xg_a"])
         days_ago = (as_of - train["date"]).dt.days.to_numpy()
         weights = np.exp(-self.xi * days_ago)
 
@@ -161,7 +194,7 @@ class DixonColes:
         result = minimize(
             negative_log_likelihood,
             start,
-            args=(home, away, hg, ag, weights, n, self.ridge),
+            args=(home, away, hg, ag, weights, n, self.ridge, goals_h, goals_a),
             jac=True,  # the function returns (value, gradient)
             method="L-BFGS-B",
             bounds=bounds,
