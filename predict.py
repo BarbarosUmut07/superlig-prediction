@@ -3,6 +3,7 @@
 Usage:
     python predict.py fetch [--first 2015] [--last 2026]
     python predict.py update [--sims 10000]
+    python predict.py next
     python predict.py ratings [--as-of YYYY-MM-DD]
     python predict.py match <home> <away> [--as-of YYYY-MM-DD]
     python predict.py table [--season 2026] [--as-of YYYY-MM-DD]
@@ -26,6 +27,11 @@ from predictor.model import DixonColes
 def load():
     """Load all results together with the goals the betting market expected."""
     return market.add_market_goals(data.load_matches())
+
+
+def load_fixtures():
+    """Load the upcoming fixtures together with the goals the market expects."""
+    return market.add_market_goals(data.load_fixtures())
 
 
 def fit_model(matches, as_of):
@@ -85,8 +91,11 @@ def cmd_update(args):
         print("  none listed at the moment")
     print(f"Saved {len(fixtures)} fixtures to {data.FIXTURES_CSV}\n")
 
+    matches = market.add_market_goals(matches)
     season = int(matches["season"].max())
-    forecast_season(market.add_market_goals(matches), season, None, args.sims, args.relegation)
+    forecast_season(matches, season, None, args.sims, args.relegation)
+    print()
+    next_round(matches)
 
 
 def cmd_ratings(args):
@@ -198,19 +207,28 @@ def print_comparison(summary, final_table):
 
 
 def forecast_season(matches, season, as_of, n_sims, relegation):
-    """Simulate the rest of `season` as seen on `as_of`, print and save the forecast."""
+    """Simulate the rest of `season` as seen on `as_of`, print and save the forecast.
+
+    For a forecast made today (`as_of` None), the upcoming fixtures that have
+    bookmaker odds are simulated from the market instead of the model.
+    """
     teams = data.season_teams(matches, season)
     if not teams:
         sys.exit(f"Error: no matches for season {season}")
     deductions = table.load_deductions(season)
     known = season_matches(matches, season, as_of)
     model = fit_model(matches, as_of)
+    fixtures = None
+    if as_of is None:
+        fixtures = load_fixtures()
+        fixtures = fixtures[fixtures["season"] == season]
 
     left = len(teams) * (len(teams) - 1) - len(known)
+    with_odds = 0 if fixtures is None else int(fixtures["xg_h"].notna().sum())
     print(f"Süper Lig {data.season_label(season)}: {len(known)} matches played, "
-          f"{left} simulated {n_sims} times\n")
+          f"{left} simulated {n_sims} times ({with_odds} of them from bookmaker odds)\n")
     summary, position_probs = simulate.simulate_season(
-        model, known, teams, n_sims, relegation, deductions)
+        model, known, teams, n_sims, relegation, deductions, fixtures=fixtures)
     print_forecast(summary)
 
     charts.OUTPUT_DIR.mkdir(exist_ok=True)
@@ -224,6 +242,32 @@ def forecast_season(matches, season, as_of, n_sims, relegation):
     print(f"\nSaved forecast_{season} and positions_{season} (.csv and .png) "
           f"to {charts.OUTPUT_DIR}")
     return summary, teams, deductions
+
+
+def next_round(matches):
+    """Print and save model and market predictions for the upcoming fixtures."""
+    fixtures = load_fixtures()
+    if fixtures.empty:
+        print("No upcoming fixtures listed at the moment.")
+        return
+    model = fit_model(matches, None)
+    comparison = market.compare_fixtures(model, fixtures)
+    print(f"{'':<11}{'':<32}{'market':^20}{'model':^20}")
+    print(f"{'date':<11}{'match':<32}{'1':>6}{'X':>7}{'2':>7}{'1':>6}{'X':>7}{'2':>7}")
+    for row in comparison.itertuples():
+        print(f"{row.date:%Y-%m-%d} {row.home + ' - ' + row.away:<32}"
+              f"{row.market_h:>6.0%}{row.market_d:>7.0%}{row.market_a:>7.0%}"
+              f"{row.model_h:>6.0%}{row.model_d:>7.0%}{row.model_a:>7.0%}")
+    charts.OUTPUT_DIR.mkdir(exist_ok=True)
+    path = charts.OUTPUT_DIR / "next_round.csv"
+    comparison.to_csv(path, index=False, encoding="utf-8", float_format="%.4f")
+    print(f"\nThe market's numbers are the better forecast for these matches (see README).")
+    print(f"Saved to {path}")
+
+
+def cmd_next(args):
+    """Show the upcoming fixtures: what the market expects and what the model expects."""
+    next_round(load())
 
 
 def cmd_simulate(args):
@@ -321,6 +365,9 @@ def build_parser():
     update.add_argument("--sims", type=int, default=10_000, help="number of simulations")
     update.add_argument("--relegation", type=int, default=3, help="number of relegated clubs")
     update.set_defaults(run=cmd_update)
+
+    upcoming = commands.add_parser("next", help="model and market for the upcoming fixtures")
+    upcoming.set_defaults(run=cmd_next)
 
     ratings = commands.add_parser("ratings", help="show club ratings")
     ratings.add_argument("--as-of", type=parse_date, default=None,

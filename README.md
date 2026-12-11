@@ -13,6 +13,7 @@ check the model honestly against bookmakers.
 - Fits a Dixon-Coles model that gives each club an attack and a defence rating, learning
   from the real results and from the goals the betting market expected before each match.
 - Predicts any match: win/draw/loss chances, expected goals and the most likely scores.
+- Shows the next matchweek: what the betting market and the model expect, side by side.
 - Simulates the rest of the season 10,000 times: title, top 2, top 4 and relegation
   chances, expected points and the chance of every final position.
 - Travels back in time with `--as-of`: forecast a season from any past date and compare
@@ -70,7 +71,9 @@ The market only has odds for the next few days, but the ratings learned from it 
 predict every remaining match of the season.
 
 For the season forecast, every remaining fixture is sampled from its score matrix in each
-simulation. Each simulated final table is ranked with the Süper Lig rule for clubs level
+simulation. Fixtures of the coming days that already have bookmaker odds are sampled from
+the score matrix the market implies, because for those matches the market is the better
+forecast (see below); all other fixtures use the model. Each simulated final table is ranked with the Süper Lig rule for clubs level
 on points: head-to-head points, head-to-head goal difference, head-to-head goals, then
 overall goal difference and overall goals.
 
@@ -192,6 +195,7 @@ pip install -r requirements.txt
 
 python predict.py fetch                         # download results, rebuild data/matches.csv
 python predict.py update                        # add new results and fixtures, redo the forecast
+python predict.py next                          # market and model for the upcoming fixtures
 python predict.py ratings                       # club ratings
 python predict.py match galatasaray fener       # one match (part of a name is enough)
 python predict.py table --season 2025           # league table with tie-breaks

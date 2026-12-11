@@ -39,17 +39,21 @@ def market_probs(matches):
     return np.hstack([outcome, over])
 
 
-def score_probs(lam, mu, rho=RHO):
-    """Return a (matches x 4) array: P(home win), P(draw), P(away win), P(over 2.5).
+def score_matrices(lam, mu, rho=RHO):
+    """Return a (matches x 11 x 11) array: [i, x, y] = probability that match i ends x-y.
 
     `lam` and `mu` are arrays with the expected goals of every match.
     """
     lam = np.asarray(lam, dtype=float)[:, None, None]
     mu = np.asarray(mu, dtype=float)[:, None, None]
-    # matrix[i, x, y] = probability that match i ends x-y
     matrix = poisson.pmf(X, lam) * poisson.pmf(Y, mu)
     matrix = matrix * np.maximum(tau(X, Y, lam, mu, rho), 0.0)
-    matrix = matrix / matrix.sum(axis=(1, 2), keepdims=True)
+    return matrix / matrix.sum(axis=(1, 2), keepdims=True)
+
+
+def score_probs(lam, mu, rho=RHO):
+    """Return a (matches x 4) array: P(home win), P(draw), P(away win), P(over 2.5)."""
+    matrix = score_matrices(lam, mu, rho)
     return np.stack([
         (matrix * (X > Y)).sum(axis=(1, 2)),
         (matrix * (X == Y)).sum(axis=(1, 2)),
@@ -104,3 +108,25 @@ def market_goals(matches):
 def add_market_goals(matches):
     """Return a copy of `matches` with the market goals as columns `xg_h` and `xg_a`."""
     return matches.join(market_goals(matches))
+
+
+def compare_fixtures(model, fixtures):
+    """Model and market side by side for upcoming `fixtures` (with xg_h, xg_a columns).
+
+    Returns one row per fixture: expected goals and home/draw/away chances of
+    the model and of the market. Fixtures without odds have NaN market values.
+    """
+    rows = []
+    for fixture in fixtures.itertuples():
+        lam, mu = model.expected_goals(fixture.home, fixture.away)
+        rows.append({
+            "date": fixture.date, "home": fixture.home, "away": fixture.away,
+            "model_xg_h": lam, "model_xg_a": mu,
+            "market_xg_h": fixture.xg_h, "market_xg_a": fixture.xg_a,
+        })
+    table = pd.DataFrame(rows, columns=["date", "home", "away", "model_xg_h", "model_xg_a",
+                                        "market_xg_h", "market_xg_a"])
+    table[["model_h", "model_d", "model_a"]] = [
+        model.outcome_probs(home, away) for home, away in zip(table["home"], table["away"])]
+    table[["market_h", "market_d", "market_a"]] = market_probs(fixtures)[:, :3]
+    return table

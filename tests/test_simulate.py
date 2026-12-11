@@ -1,9 +1,10 @@
 """Tests for predictor/simulate.py."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
-from predictor import simulate, table
+from predictor import data, simulate, table
 from tests.conftest import TEAMS, true_model
 
 
@@ -64,3 +65,21 @@ def test_same_seed_gives_same_result(league):
     first, _ = simulate.simulate_season(true_model(), half_season(league), TEAMS, 200)
     second, _ = simulate.simulate_season(true_model(), half_season(league), TEAMS, 200)
     assert first.equals(second)
+
+
+def test_fixtures_with_odds_follow_the_market(league):
+    """A fixture with market goals is sampled from the market, the others from the model."""
+    known = half_season(league)
+    remaining = data.remaining_fixtures(known, TEAMS)
+    first, second = remaining.iloc[0], remaining.iloc[1]
+    fixtures = pd.DataFrame({"home": [first["home"]], "away": [first["away"]],
+                             "xg_h": [4.0], "xg_a": [0.2]})
+    home_goals, away_goals = simulate.sample_remaining(
+        true_model(), known, TEAMS, 4000, np.random.default_rng(0), fixtures)
+    i, j = TEAMS.index(first["home"]), TEAMS.index(first["away"])
+    assert home_goals[:, i, j].mean() == pytest.approx(4.0, abs=0.15)
+    assert away_goals[:, i, j].mean() == pytest.approx(0.2, abs=0.05)
+
+    k, m = TEAMS.index(second["home"]), TEAMS.index(second["away"])
+    lam, _ = true_model().expected_goals(second["home"], second["away"])
+    assert home_goals[:, k, m].mean() == pytest.approx(lam, abs=0.1)

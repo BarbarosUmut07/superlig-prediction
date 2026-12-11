@@ -1,24 +1,36 @@
 """Monte Carlo simulation of the rest of a season.
 
 Every remaining fixture gets one sampled score per simulation, drawn from the
-model's score matrix. Each simulation therefore produces one complete final
+model's score matrix, or, for fixtures that already have bookmaker odds, from
+the score matrix the market implies (the market is the better forecast there). Each simulation therefore produces one complete final
 table, and counting over all simulations gives the chances of every outcome.
 """
 
 import numpy as np
 import pandas as pd
 
-from predictor import data, table
+from predictor import data, market, table
 from predictor.model import MAX_GOALS
 
 
-def sample_remaining(model, season_matches, teams, n_sims, rng):
+def market_matrices(fixtures):
+    """Return {(home, away): score matrix} for the fixtures that have market goals."""
+    if fixtures is None:
+        return {}
+    known = fixtures.dropna(subset=["xg_h", "xg_a"])
+    matrices = market.score_matrices(known["xg_h"], known["xg_a"])
+    return dict(zip(zip(known["home"], known["away"]), matrices))
+
+
+def sample_remaining(model, season_matches, teams, n_sims, rng, fixtures=None):
     """Play out the rest of the season `n_sims` times.
 
     Returns (home_goals, away_goals) with shape (n_sims, n, n): the matches
     already played are the same in every simulation, the remaining ones are
-    sampled from the model.
+    sampled from the market where `fixtures` gives market goals, otherwise
+    from the model.
     """
+    from_market = market_matrices(fixtures)
     home_goals, away_goals, _ = table.results_matrices(season_matches, teams)
     home_goals = np.repeat(home_goals[None, :, :], n_sims, axis=0)
     away_goals = np.repeat(away_goals[None, :, :], n_sims, axis=0)
@@ -26,7 +38,10 @@ def sample_remaining(model, season_matches, teams, n_sims, rng):
     index = {team: i for i, team in enumerate(teams)}
     size = MAX_GOALS + 1
     for home, away in data.remaining_fixtures(season_matches, teams).itertuples(index=False):
-        probabilities = model.score_matrix(home, away).ravel()
+        matrix = from_market.get((home, away))
+        if matrix is None:
+            matrix = model.score_matrix(home, away)
+        probabilities = matrix.ravel()
         # One draw picks a cell of the flattened 11x11 score matrix;
         # cell = home goals * 11 + away goals. All simulations at once.
         cells = rng.choice(size * size, size=n_sims, p=probabilities)
@@ -36,7 +51,7 @@ def sample_remaining(model, season_matches, teams, n_sims, rng):
 
 
 def simulate_season(model, season_matches, teams, n_sims=10_000, relegation=3,
-                    deductions=None, seed=42):
+                    deductions=None, seed=42, fixtures=None):
     """Simulate the rest of a season and summarise the results per club.
 
     Returns (summary, position_probs):
@@ -52,7 +67,8 @@ def simulate_season(model, season_matches, teams, n_sims=10_000, relegation=3,
 
     now = table.league_table(season_matches, teams, deductions).set_index("team")
 
-    home_goals, away_goals = sample_remaining(model, season_matches, teams, n_sims, rng)
+    home_goals, away_goals = sample_remaining(model, season_matches, teams, n_sims, rng,
+                                              fixtures)
     everyone = ~np.eye(n, dtype=bool)  # at the end every pair has played
     final = table.tally(home_goals, away_goals, everyone)
     points = final["points"] - deducted

@@ -37,3 +37,20 @@ def test_market_goals_from_odds():
     assert goals.loc[0, "xg_h"] > 2 * goals.loc[0, "xg_a"]  # a clear home favourite
     assert goals.loc[1, "xg_h"] < goals.loc[1, "xg_a"]      # an away favourite
     assert goals.loc[2].isna().all()                        # no over/under odds
+
+
+def test_compare_fixtures_shows_model_and_market(league):
+    from predictor.model import DixonColes
+    model = DixonColes().fit(league)
+    fixtures = pd.DataFrame({
+        "date": pd.to_datetime(["2003-08-01", "2003-08-02"]),
+        "home": ["Ada", "Fer"], "away": ["Fer", "Ada"],
+        "odds_h": [1.3, 6.0], "odds_d": [5.5, 4.2], "odds_a": [10.0, 1.5],
+        "odds_over": [1.5, 1.7], "odds_under": [2.6, 2.1],
+    }).join(pd.DataFrame({"xg_h": [2.5, 0.9], "xg_a": [0.6, 1.9]}))
+    table = market.compare_fixtures(model, fixtures)
+    for who in ("model", "market"):
+        probs = table[[f"{who}_h", f"{who}_d", f"{who}_a"]].to_numpy()
+        assert probs.sum(axis=1) == pytest.approx([1.0, 1.0])
+    assert table.loc[0, "model_h"] > table.loc[0, "model_a"]  # Ada is the strongest club
+    assert table.loc[1, "market_a"] > table.loc[1, "market_h"]

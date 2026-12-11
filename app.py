@@ -46,19 +46,35 @@ def load_matches(version):
 
 
 @st.cache_data
+def load_fixtures(version):
+    """Load data/fixtures.csv with the goals the betting market expects."""
+    return market.add_market_goals(data.load_fixtures())
+
+
+@st.cache_data
 def fit_model(version, as_of):
     """Fit the model on all matches before `as_of` (a date)."""
     return DixonColes().fit(load_matches(version), as_of)
 
 
 @st.cache_data
-def run_forecast(version, season, as_of, n_sims):
-    """Simulate the rest of `season` as seen on `as_of`."""
+def run_forecast(version, season, as_of, n_sims, use_odds=False):
+    """Simulate the rest of `season` as seen on `as_of`.
+
+    With `use_odds`, upcoming fixtures that have bookmaker odds are simulated
+    from the market. Only for a forecast made today: odds published now were
+    not known on earlier dates.
+    """
     matches = load_matches(version)
     teams = data.season_teams(matches, season)
     known = matches[(matches["season"] == season) & (matches["date"] < pd.Timestamp(as_of))]
+    fixtures = None
+    if use_odds:
+        fixtures = load_fixtures(version)
+        fixtures = fixtures[fixtures["season"] == season]
     return simulate.simulate_season(fit_model(version, as_of), known, teams, n_sims,
-                                    RELEGATION, table.load_deductions(season))
+                                    RELEGATION, table.load_deductions(season),
+                                    fixtures=fixtures)
 
 
 @st.cache_data
@@ -119,11 +135,14 @@ def page_forecast(matches, season):
     as_of = st.slider("Forecast as of", first_day, last_day, last_day, format="DD MMM YYYY",
                       help="The model only sees matches played before this date.")
 
-    summary, position_probs = run_forecast(VERSION, season, as_of, APP_SIMS)
+    today = as_of == last_day
+    summary, position_probs = run_forecast(VERSION, season, as_of, APP_SIMS, use_odds=today)
     played = int((rows["date"] < pd.Timestamp(as_of)).sum())
     total = len(summary) * (len(summary) - 1)
+    odds_note = (" Upcoming matches that already have bookmaker odds are simulated from the "
+                 "market, all others from the model." if today else "")
     st.caption(f"{played} matches played before {as_of:%d %B %Y}; the other {total - played} "
-               f"simulated {APP_SIMS:,} times.")
+               f"simulated {APP_SIMS:,} times.{odds_note}")
 
     shown = pd.DataFrame({
         "Club": summary["team"],
@@ -155,6 +174,52 @@ def page_forecast(matches, season):
     st.plotly_chart(dark(fig))
     st.caption(f"One forecast every two weeks, {HISTORY_SIMS:,} simulations each. "
                "Each point uses only matches played before its date.")
+
+
+def page_next(matches, season):
+    """Upcoming fixtures: what the betting market and the model expect."""
+    st.title("Next matchweek")
+    fixtures = load_fixtures(VERSION)
+    if fixtures.empty:
+        st.info("No upcoming Süper Lig fixtures are listed at the moment. They usually "
+                "appear a few days before the next matchweek.")
+        return
+    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
+    comparison = market.compare_fixtures(model, fixtures)
+    st.markdown(
+        "For matches that already have odds, the **betting market** is the best forecast "
+        "there is: in every season tested it beat the model (see *Model accuracy*), because "
+        "it knows this week's injuries and line-ups. The **model** column shows what our "
+        "ratings alone would say; a big difference means the market knows something "
+        "recent that the ratings have not caught up with yet.")
+
+    def chances(row, who):
+        return " / ".join(percent(getattr(row, f"{who}_{s}")) for s in ("h", "d", "a"))
+
+    st.dataframe(pd.DataFrame({
+        "Date": [f"{day:%a %d %b}" for day in comparison["date"]],
+        "Match": [f"{row.home} – {row.away}" for row in comparison.itertuples()],
+        "Market 1 / X / 2": [chances(row, "market") for row in comparison.itertuples()],
+        "Model 1 / X / 2": [chances(row, "model") for row in comparison.itertuples()],
+    }), hide_index=True, width="stretch")
+
+    columns = st.columns(2)
+    for number, row in enumerate(comparison.itertuples()):
+        box = columns[number % 2]
+        box.markdown(f"**{row.home} – {row.away}** · {row.date:%a %d %b}")
+        labels = [f"{row.home} win", "Draw", f"{row.away} win"]
+        fig = go.Figure()
+        for who, name, colour in (("market", "Market", ORANGE), ("model", "Model", BLUE)):
+            values = [getattr(row, f"{who}_{s}") for s in ("h", "d", "a")]
+            fig.add_bar(y=labels, x=values, name=name, orientation="h", marker_color=colour,
+                        text=[percent(v) for v in values], textposition="outside")
+        fig.update_xaxes(tickformat=".0%", range=[0, 1], showticklabels=False)
+        fig.update_yaxes(autorange="reversed")
+        fig.update_layout(barmode="group", legend=dict(orientation="h", y=1.2, x=0),
+                          margin=dict(l=10, r=10, t=30, b=0))
+        box.plotly_chart(dark(fig, 230), key=f"next_{number}")
+        box.caption(f"Expected goals: market {row.market_xg_h:.2f} – {row.market_xg_a:.2f}, "
+                    f"model {row.model_xg_h:.2f} – {row.model_xg_a:.2f}")
 
 
 def page_match(matches, season):
@@ -293,7 +358,8 @@ flows into the ratings. Recent matches count more (a match ten weeks old has hal
 weight). These settings were chosen on the seasons 2022/23 to 2024/25 only.
 
 **The forecast.** Every remaining fixture is simulated thousands of times from the model's
-score probabilities. Each simulated table is ranked with the Süper Lig tie-break rules
+score probabilities; fixtures of the coming days that already have bookmaker odds are
+simulated from the market's probabilities instead. Each simulated table is ranked with the Süper Lig tie-break rules
 (head-to-head first), and the percentages are simply how often something happened.
 
 **The data.** {len(matches):,} Süper Lig matches from {matches['date'].min():%B %Y} to
@@ -312,6 +378,7 @@ club really is.
 
 PAGES = {
     "Season forecast": page_forecast,
+    "Next matchweek": page_next,
     "Match predictor": page_match,
     "Club ratings": page_ratings,
     "Model accuracy": page_accuracy,
