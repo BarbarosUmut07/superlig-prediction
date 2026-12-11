@@ -1,6 +1,7 @@
 """Download, clean and store Süper Lig results.
 
-Main source: football-data.co.uk (results and bookmaker odds, one CSV per season).
+Main source: football-data.co.uk (results and bookmaker odds, one CSV per season,
+plus one file with the fixtures of the coming days and their odds).
 Fallback source: openfootball (results only, one JSON per season, many seasons missing).
 
 A season is identified by its start year: 2015 means 2015/16.
@@ -17,14 +18,19 @@ import pandas as pd
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 RAW_DIR = DATA_DIR / "raw"
 MATCHES_CSV = DATA_DIR / "matches.csv"
+FIXTURES_CSV = DATA_DIR / "fixtures.csv"
 
 FOOTBALL_DATA_URL = "https://www.football-data.co.uk/mmz4281/{code}/T1.csv"
+# Upcoming matches of many leagues with odds; Süper Lig rows have Div == "T1".
+FIXTURES_URL = "https://www.football-data.co.uk/fixtures.csv"
 OPENFOOTBALL_URL = (
     "https://raw.githubusercontent.com/openfootball/football.json/master/{name}/tr.1.json"
 )
 
 COLUMNS = ["season", "date", "home", "away", "hg", "ag", "odds_h", "odds_d", "odds_a",
-           "awarded"]
+           "odds_over", "odds_under", "awarded"]
+FIXTURE_COLUMNS = ["season", "date", "home", "away", "odds_h", "odds_d", "odds_a",
+                   "odds_over", "odds_under"]
 
 # Clubs that withdrew during a season: season -> (clubs, date of withdrawal).
 # Their later matches were never played and were recorded as 3-0 defeats.
@@ -40,6 +46,18 @@ ODDS_COLUMN_SETS = [
     ("B365H", "B365D", "B365A"),
     ("PSH", "PSD", "PSA"),
 ]
+
+# The same for the odds on more / fewer than 2.5 goals in the match.
+TOTALS_COLUMN_SETS = [
+    ("Avg>2.5", "Avg<2.5"),
+    ("BbAv>2.5", "BbAv<2.5"),
+    ("B365>2.5", "B365<2.5"),
+    ("P>2.5", "P<2.5"),
+]
+
+# Some files start with a UTF-8 byte order mark, which reads as these three
+# characters when the file is opened as latin-1.
+BYTE_ORDER_MARK = "\xef\xbb\xbf"
 
 # Every spelling used by the two sources -> the one name we use everywhere.
 # Names that are already fine (Galatasaray, Trabzonspor, ...) are not listed.
@@ -149,15 +167,15 @@ def download(url, path, use_cache):
         path.write_bytes(response.read())
 
 
-def pick_odds(raw):
-    """Return (odds table, names of the odds columns found in the file).
+def pick_odds(raw, column_sets, names):
+    """Return (odds table with columns `names`, first column of each set found in the file).
 
-    For each match we take the first column set in ODDS_COLUMN_SETS that has
-    all three prices, so a gap in the market average is filled by Bet365 etc.
+    For each match we take the first column set in `column_sets` that has all
+    its prices, so a gap in the market average is filled by Bet365 etc.
     """
-    odds = pd.DataFrame(index=raw.index, columns=["odds_h", "odds_d", "odds_a"], dtype=float)
+    odds = pd.DataFrame(index=raw.index, columns=names, dtype=float)
     found = []
-    for columns in ODDS_COLUMN_SETS:
+    for columns in column_sets:
         if not set(columns) <= set(raw.columns):
             continue
         found.append(columns[0])
@@ -169,11 +187,25 @@ def pick_odds(raw):
     return odds, found
 
 
+def read_football_data(path):
+    """Read a football-data.co.uk CSV file as it is, with clean column names."""
+    raw = pd.read_csv(path, encoding="latin-1")
+    raw.columns = [column.removeprefix(BYTE_ORDER_MARK).strip() for column in raw.columns]
+    return raw
+
+
+def all_odds(raw):
+    """Return the 1X2 and the over/under 2.5 odds of every row, side by side."""
+    odds, found = pick_odds(raw, ODDS_COLUMN_SETS, ["odds_h", "odds_d", "odds_a"])
+    totals, found_totals = pick_odds(raw, TOTALS_COLUMN_SETS, ["odds_over", "odds_under"])
+    return pd.concat([odds, totals], axis=1), found + found_totals
+
+
 def parse_football_data(path, season):
     """Read one football-data.co.uk CSV into our column layout."""
-    raw = pd.read_csv(path, encoding="latin-1")
+    raw = read_football_data(path)
     raw = raw.dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"])
-    odds, found = pick_odds(raw)
+    odds, found = all_odds(raw)
     matches = pd.DataFrame(
         {
             "season": season,
@@ -187,8 +219,9 @@ def parse_football_data(path, season):
     )
     matches = pd.concat([matches, odds], axis=1)
     with_odds = int(matches["odds_h"].notna().sum())
+    with_totals = int(matches["odds_over"].notna().sum())
     print(f"  football-data: {len(matches)} matches, odds columns {found}, "
-          f"{with_odds} matches with odds")
+          f"{with_odds} with 1X2 odds, {with_totals} with over/under odds")
     return matches
 
 
@@ -212,6 +245,8 @@ def parse_openfootball(path, season):
                 "odds_h": float("nan"),
                 "odds_d": float("nan"),
                 "odds_a": float("nan"),
+                "odds_over": float("nan"),
+                "odds_under": float("nan"),
             }
         )
     print(f"  openfootball: {len(rows)} played matches (no odds)")
@@ -249,16 +284,105 @@ def fetch_all(first=2015, last=None):
     for season in range(first, last + 1):
         print(f"{season_label(season)}:")
         seasons.append(fetch_season(season, is_finished=season < current))
-    matches = pd.concat([s for s in seasons if len(s)], ignore_index=True)
+    return save_matches(pd.concat([s for s in seasons if len(s)], ignore_index=True))
+
+
+def save_matches(matches, path=MATCHES_CSV):
+    """Sort the results, mark awarded matches, save them to `path` and return them."""
     matches = matches.sort_values(["date", "home"], kind="stable").reset_index(drop=True)
-    matches = mark_awarded(matches)
-    MATCHES_CSV.parent.mkdir(parents=True, exist_ok=True)
-    matches.to_csv(MATCHES_CSV, index=False, encoding="utf-8")
+    matches = mark_awarded(matches)[COLUMNS]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    matches.to_csv(path, index=False, encoding="utf-8")
     return matches
+
+
+def merge_season(matches, fresh, season):
+    """Replace the matches of `season` by `fresh`. Returns (all matches, number of new ones).
+
+    Results never disappear, so if `fresh` has fewer matches than we already
+    have, the download is treated as broken and the old matches are kept.
+    """
+    old = matches[matches["season"] == season]
+    if len(fresh) < len(old):
+        print(f"  {season_label(season)}: the new file has {len(fresh)} matches but we "
+              f"already have {len(old)}; kept the old data")
+        return matches, 0
+    rest = matches[matches["season"] != season]
+    merged = pd.concat([rest, fresh], ignore_index=True)
+    merged = merged.sort_values(["date", "home"], kind="stable").reset_index(drop=True)
+    return mark_awarded(merged)[COLUMNS], len(fresh) - len(old)
+
+
+def update_matches(today=None):
+    """Download the newest results and add them to data/matches.csv.
+
+    Only the season in progress (and, around the summer break, the season that
+    just ended) is downloaded again. Only football-data.co.uk is used, because
+    the fallback has no odds. Returns (all matches, number of new matches).
+    """
+    matches = load_matches()
+    added = 0
+    for season in sorted({int(matches["season"].max()), current_season(today)}):
+        print(f"{season_label(season)}:")
+        path = RAW_DIR / f"T1_{season_code(season)}.csv"
+        try:
+            download(FOOTBALL_DATA_URL.format(code=season_code(season)), path, use_cache=False)
+            fresh = parse_football_data(path, season)
+        except Exception as error:
+            print(f"  download failed ({error}); kept the old data")
+            continue
+        matches, new = merge_season(matches, fresh, season)
+        added += new
+    return save_matches(matches), added
+
+
+def parse_fixtures(path, matches):
+    """Read the football-data.co.uk fixtures file: Süper Lig matches not played yet."""
+    raw = read_football_data(path)
+    raw = raw[raw["Div"] == "T1"].reset_index(drop=True)
+    days = pd.to_datetime(raw["Date"], dayfirst=True, format="mixed")
+    fixtures = pd.DataFrame({
+        "season": [current_season(day) for day in days],
+        "date": days,
+        "home": raw["HomeTeam"].map(clean_name),
+        "away": raw["AwayTeam"].map(clean_name),
+    })
+    fixtures = pd.concat([fixtures, all_odds(raw)[0]], axis=1)
+    # Between two updates of the results file a match can be in both files.
+    played = set(zip(matches["season"], matches["home"], matches["away"]))
+    keep = [key not in played for key in zip(fixtures["season"], fixtures["home"],
+                                              fixtures["away"])]
+    return fixtures[keep].sort_values(["date", "home"]).reset_index(drop=True)[FIXTURE_COLUMNS]
+
+
+def update_fixtures(matches):
+    """Download the upcoming Süper Lig fixtures with their odds to data/fixtures.csv.
+
+    Prints a warning for club names we do not know, which usually means a new
+    spelling that has to be added to ALIASES. Returns the fixtures.
+    """
+    path = RAW_DIR / "fixtures.csv"
+    download(FIXTURES_URL, path, use_cache=False)
+    fixtures = parse_fixtures(path, matches)
+    for season, rows in fixtures.groupby("season"):
+        known = set(season_teams(matches, season))
+        unknown = sorted((set(rows["home"]) | set(rows["away"])) - known)
+        if known and unknown:
+            print(f"  Warning: unknown club names in the fixtures: {', '.join(unknown)} "
+                  "(add the spelling to ALIASES in predictor/data.py)")
+    fixtures.to_csv(FIXTURES_CSV, index=False, encoding="utf-8")
+    return fixtures
 
 
 def load_matches(path=MATCHES_CSV):
     """Load the processed results table saved by `fetch_all`."""
+    return pd.read_csv(path, parse_dates=["date"], encoding="utf-8")
+
+
+def load_fixtures(path=FIXTURES_CSV):
+    """Load the upcoming fixtures saved by `update_fixtures` (empty if there are none)."""
+    if not path.exists():
+        return pd.DataFrame(columns=FIXTURE_COLUMNS)
     return pd.read_csv(path, parse_dates=["date"], encoding="utf-8")
 
 

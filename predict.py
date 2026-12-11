@@ -2,6 +2,7 @@
 
 Usage:
     python predict.py fetch [--first 2015] [--last 2026]
+    python predict.py update [--sims 10000]
     python predict.py ratings [--as-of YYYY-MM-DD]
     python predict.py match <home> <away> [--as-of YYYY-MM-DD]
     python predict.py table [--season 2026] [--as-of YYYY-MM-DD]
@@ -42,6 +43,43 @@ def cmd_fetch(args):
     matches = data.fetch_all(args.first, args.last)
     data.print_summary(matches)
     print(f"\nSaved {len(matches)} matches to {data.MATCHES_CSV}")
+
+
+def print_new_results(old, new):
+    """Print the matches that are in `new` but not in `old`."""
+    key = ["season", "home", "away"]
+    added = new.merge(old[key], on=key, how="left", indicator=True)
+    added = added[added["_merge"] == "left_only"]
+    for row in added.itertuples():
+        print(f"  {row.date:%Y-%m-%d}  {row.home} {row.hg}-{row.ag} {row.away}")
+
+
+def print_fixtures(fixtures):
+    """Print the upcoming fixtures with the bookmakers' odds."""
+    print(f"{'date':<12}{'home':<16}{'away':<16}{'1':>6}{'X':>6}{'2':>6}{'>2.5':>6}{'<2.5':>6}")
+    for row in fixtures.itertuples():
+        print(f"{row.date:%Y-%m-%d}  {row.home:<16}{row.away:<16}{row.odds_h:>6.2f}"
+              f"{row.odds_d:>6.2f}{row.odds_a:>6.2f}{row.odds_over:>6.2f}{row.odds_under:>6.2f}")
+
+
+def cmd_update(args):
+    """Add the newest results and fixtures, then redo the forecast of the current season."""
+    old = data.load_matches()
+    matches, added = data.update_matches()
+    print(f"\n{added} new matches, {len(matches)} in total, last one on "
+          f"{matches['date'].max():%Y-%m-%d}")
+    print_new_results(old, matches)
+
+    print("\nUpcoming fixtures:")
+    fixtures = data.update_fixtures(matches)
+    if len(fixtures):
+        print_fixtures(fixtures)
+    else:
+        print("  none listed at the moment")
+    print(f"Saved {len(fixtures)} fixtures to {data.FIXTURES_CSV}\n")
+
+    season = int(matches["season"].max())
+    forecast_season(matches, season, None, args.sims, args.relegation)
 
 
 def cmd_ratings(args):
@@ -152,35 +190,41 @@ def print_comparison(summary, final_table):
     print(f"\nAverage points error per club: {np.mean(errors):.1f}")
 
 
-def cmd_simulate(args):
-    """Simulate the rest of a season and print each club's chances."""
-    matches = data.load_matches()
-    season = args.season if args.season is not None else season_on(matches, args.as_of)
+def forecast_season(matches, season, as_of, n_sims, relegation):
+    """Simulate the rest of `season` as seen on `as_of`, print and save the forecast."""
     teams = data.season_teams(matches, season)
     if not teams:
         sys.exit(f"Error: no matches for season {season}")
     deductions = table.load_deductions(season)
-    known = season_matches(matches, season, args.as_of)
-    model = fit_model(matches, args.as_of)
+    known = season_matches(matches, season, as_of)
+    model = fit_model(matches, as_of)
 
     left = len(teams) * (len(teams) - 1) - len(known)
     print(f"Süper Lig {data.season_label(season)}: {len(known)} matches played, "
-          f"{left} simulated {args.sims} times\n")
+          f"{left} simulated {n_sims} times\n")
     summary, position_probs = simulate.simulate_season(
-        model, known, teams, args.sims, args.relegation, deductions)
+        model, known, teams, n_sims, relegation, deductions)
     print_forecast(summary)
 
     charts.OUTPUT_DIR.mkdir(exist_ok=True)
     summary.to_csv(charts.OUTPUT_DIR / f"forecast_{season}.csv", index=False)
     position_probs.to_csv(charts.OUTPUT_DIR / f"positions_{season}.csv", index_label="team")
     title = f"Süper Lig {data.season_label(season)} forecast"
-    subtitle = (f"{args.sims:,} simulations of the remaining {left} matches, "
+    subtitle = (f"{n_sims:,} simulations of the remaining {left} matches, "
                 f"model fitted on matches before {model.as_of:%d %b %Y}")
     charts.forecast_chart(summary, title, subtitle, f"forecast_{season}.png")
     charts.position_heatmap(position_probs, title, subtitle, f"positions_{season}.png")
     print(f"\nSaved forecast_{season} and positions_{season} (.csv and .png) "
           f"to {charts.OUTPUT_DIR}")
+    return summary, teams, deductions
 
+
+def cmd_simulate(args):
+    """Simulate the rest of a season and print each club's chances."""
+    matches = data.load_matches()
+    season = args.season if args.season is not None else season_on(matches, args.as_of)
+    summary, teams, deductions = forecast_season(matches, season, args.as_of, args.sims,
+                                                 args.relegation)
     whole_season = season_matches(matches, season)
     is_finished = len(whole_season) == len(teams) * (len(teams) - 1)
     if args.as_of is not None and is_finished:
@@ -261,6 +305,12 @@ def build_parser():
     fetch.add_argument("--last", type=int, default=None,
                        help="last season (start year), default: current season")
     fetch.set_defaults(run=cmd_fetch)
+
+    update = commands.add_parser(
+        "update", help="add the newest results and fixtures, then redo the forecast")
+    update.add_argument("--sims", type=int, default=10_000, help="number of simulations")
+    update.add_argument("--relegation", type=int, default=3, help="number of relegated clubs")
+    update.set_defaults(run=cmd_update)
 
     ratings = commands.add_parser("ratings", help="show club ratings")
     ratings.add_argument("--as-of", type=parse_date, default=None,

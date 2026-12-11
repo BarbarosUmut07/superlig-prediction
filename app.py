@@ -3,7 +3,9 @@
 Run with:  streamlit run app.py
 """
 
-from datetime import date, timedelta
+import hashlib
+from datetime import timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -23,47 +25,64 @@ st.set_page_config(page_title="Süper Lig Predictor", layout="wide")
 
 # --- cached calculations ---------------------------------------------------
 # st.cache_data stores the result for each combination of arguments, so moving
-# a slider back to an earlier value does not recompute anything.
+# a slider back to an earlier value does not recompute anything. Every cached
+# function takes `version` (see data_version) as its first argument: when the
+# daily update adds new matches, the version changes and nothing old is reused.
+
+def data_version():
+    """Return a fingerprint of the data files and of the model code."""
+    digest = hashlib.sha1()
+    code = sorted(Path(data.__file__).parent.glob("*.py"))
+    for path in [data.MATCHES_CSV, data.FIXTURES_CSV, *code]:
+        if path.exists():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
 
 @st.cache_data
-def load_matches():
+def load_matches(version):
     """Load data/matches.csv."""
     return data.load_matches()
 
 
 @st.cache_data
-def fit_model(as_of):
+def fit_model(version, as_of):
     """Fit the model on all matches before `as_of` (a date)."""
-    return DixonColes().fit(load_matches(), as_of)
+    return DixonColes().fit(load_matches(version), as_of)
 
 
 @st.cache_data
-def run_forecast(season, as_of, n_sims):
+def run_forecast(version, season, as_of, n_sims):
     """Simulate the rest of `season` as seen on `as_of`."""
-    matches = load_matches()
+    matches = load_matches(version)
     teams = data.season_teams(matches, season)
     known = matches[(matches["season"] == season) & (matches["date"] < pd.Timestamp(as_of))]
-    return simulate.simulate_season(fit_model(as_of), known, teams, n_sims, RELEGATION,
-                                    table.load_deductions(season))
+    return simulate.simulate_season(fit_model(version, as_of), known, teams, n_sims,
+                                    RELEGATION, table.load_deductions(season))
 
 
 @st.cache_data
-def title_history(season, last_day):
+def title_history(version, season, last_day):
     """Title chance of every club every two weeks from the start of the season."""
     # Start the day after the first match, so the model always has something to learn from.
-    first_day = load_matches().query("season == @season")["date"].min().date() + timedelta(days=1)
+    season_rows = load_matches(version).query("season == @season")
+    first_day = season_rows["date"].min().date() + timedelta(days=1)
     days = pd.date_range(first_day, last_day, freq="14D").date.tolist()
     if days[-1] != last_day:
         days.append(last_day)
-    rows = {day: run_forecast(season, day, HISTORY_SIMS)[0].set_index("team")["champion"]
-            for day in days}
+    rows = {day: run_forecast(version, season, day, HISTORY_SIMS)[0]
+            .set_index("team")["champion"] for day in days}
     return pd.DataFrame(rows).T
 
 
 @st.cache_data
-def run_backtest(season):
+def run_backtest(version, season):
     """Walk-forward backtest of one season."""
-    return evaluate.walk_forward(load_matches(), season)
+    return evaluate.walk_forward(load_matches(version), season)
+
+
+# Computed again on every page view, which only costs reading a few files.
+VERSION = data_version()
 
 
 # --- small helpers -----------------------------------------------------------
@@ -100,7 +119,7 @@ def page_forecast(matches, season):
     as_of = st.slider("Forecast as of", first_day, last_day, last_day, format="DD MMM YYYY",
                       help="The model only sees matches played before this date.")
 
-    summary, position_probs = run_forecast(season, as_of, APP_SIMS)
+    summary, position_probs = run_forecast(VERSION, season, as_of, APP_SIMS)
     played = int((rows["date"] < pd.Timestamp(as_of)).sum())
     total = len(summary) * (len(summary) - 1)
     st.caption(f"{played} matches played before {as_of:%d %B %Y}; the other {total - played} "
@@ -126,7 +145,7 @@ def page_forecast(matches, season):
                             list(position_probs.index), "Final position", "", 620))
 
     st.subheader("Title race over the season")
-    history = title_history(season, as_of)
+    history = title_history(VERSION, season, as_of)
     favourites = list(summary.sort_values("champion", ascending=False)["team"][:3])
     clubs = st.multiselect("Clubs", list(summary["team"]), default=favourites)
     fig = go.Figure()
@@ -148,7 +167,7 @@ def page_match(matches, season):
     away_options = [team for team in teams if team != home]
     away = right.selectbox("Away club", away_options)
 
-    model = fit_model(matches["date"].max().date() + timedelta(days=1))
+    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
     lam, mu = model.expected_goals(home, away)
     probs = model.outcome_probs(home, away)
 
@@ -174,7 +193,7 @@ def page_match(matches, season):
 def page_ratings(matches, season):
     """Attack against defence for every club of the season."""
     st.title("Club ratings")
-    model = fit_model(matches["date"].max().date() + timedelta(days=1))
+    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
     ratings = model.ratings()
     ratings = ratings[ratings["team"].isin(data.season_teams(matches, season))]
     ratings = ratings.reset_index(drop=True)
@@ -204,7 +223,7 @@ def page_accuracy(matches, season):
         if s >= 2018 and (matches["season"] == s).sum() == n * (n - 1):
             finished.append(int(s))
     chosen = st.selectbox("Season to test", finished[::-1], format_func=data.season_label)
-    predictions = run_backtest(chosen)
+    predictions = run_backtest(VERSION, chosen)
     scores = evaluate.score_table(predictions)
 
     st.markdown(
@@ -292,12 +311,13 @@ PAGES = {
 
 def main():
     """Draw the sidebar and the chosen page."""
-    matches = load_matches()
+    matches = load_matches(VERSION)
     seasons = sorted(matches["season"].unique(), reverse=True)
     st.sidebar.title("Süper Lig Predictor")
     page = st.sidebar.radio("Page", list(PAGES))
     season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label))
-    st.sidebar.caption(f"Data up to {matches['date'].max():%d %B %Y}")
+    st.sidebar.caption(f"Results up to {matches['date'].max():%d %B %Y}. "
+                       "New results are added automatically every day.")
     PAGES[page](matches, season)
 
 

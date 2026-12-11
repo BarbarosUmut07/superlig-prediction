@@ -8,7 +8,8 @@ check the model honestly against bookmakers.
 
 ## What it does
 
-- Downloads every Süper Lig result since 2015/16 (3,799 matches so far), with bookmaker odds.
+- Downloads every Süper Lig result since 2015/16, with bookmaker odds, and adds new
+  results automatically every day (see [Automatic updates](#automatic-updates)).
 - Fits a Dixon-Coles model that gives each club an attack and a defence rating.
 - Predicts any match: win/draw/loss chances, expected goals and the most likely scores.
 - Simulates the rest of the season 10,000 times: title, top 2, top 4 and relegation
@@ -96,13 +97,35 @@ champion as a 71% favourite.
 ## Data
 
 - Results and odds: [football-data.co.uk](https://www.football-data.co.uk/turkeym.php),
-  one CSV per season.
+  one CSV per season. For every match we keep the market average of the home/draw/away
+  odds and of the over/under 2.5 goals odds (Bet365 or Pinnacle where the average is
+  missing).
+- Upcoming fixtures with their odds: the
+  [football-data.co.uk fixtures file](https://www.football-data.co.uk/matches.php),
+  saved as `data/fixtures.csv`.
 - Fallback for results only: [openfootball/football.json](https://github.com/openfootball/football.json).
   It was not needed for any season so far.
 
 The processed table is committed as `data/matches.csv`. In 2022/23 two clubs withdrew
 after the earthquake of 6 February 2023 and their remaining 29 matches were awarded 3-0.
 These count for the league table but are left out of the model fit.
+
+## Automatic updates
+
+A GitHub Actions workflow ([`.github/workflows/update.yml`](.github/workflows/update.yml))
+runs every morning:
+
+1. `python predict.py update` downloads the current season again, adds the new results
+   to `data/matches.csv`, saves the upcoming fixtures to `data/fixtures.csv` and redoes
+   the season forecast in `output/`.
+2. The tests run.
+3. If any file changed, the workflow commits it. Streamlit Community Cloud notices the
+   commit and the app shows the new data.
+
+A download can never delete results: if the new file has fewer matches than we already
+have, the old data is kept. The app's cached results are keyed on a fingerprint of the
+data files, so it never shows a forecast made from older data. The workflow can also be
+started by hand from the Actions tab ("Run workflow").
 
 ## Limitations
 
@@ -128,6 +151,7 @@ Python 3.12 or newer.
 pip install -r requirements.txt
 
 python predict.py fetch                         # download results, rebuild data/matches.csv
+python predict.py update                        # add new results and fixtures, redo the forecast
 python predict.py ratings                       # club ratings
 python predict.py match galatasaray fener       # one match (part of a name is enough)
 python predict.py table --season 2025           # league table with tie-breaks
@@ -147,14 +171,16 @@ Charts and CSV files are written to `output/`.
 ```
 predict.py                command line (argparse with sub-commands)
 app.py                    Streamlit app
-predictor/data.py         download, clean, club names, remaining fixtures
+predictor/data.py         download, clean, club names, new results, fixtures
 predictor/model.py        Dixon-Coles model
 predictor/table.py        league table and Süper Lig tie-break rules
 predictor/simulate.py     Monte Carlo season simulation
 predictor/evaluate.py     walk-forward backtest, scoring rules, calibration
 predictor/charts.py       matplotlib charts for output/
 tests/                    pytest tests
+.github/workflows/        daily update on GitHub Actions
 data/matches.csv          processed results
+data/fixtures.csv         upcoming fixtures with odds
 output/                   charts and CSVs
 ```
 
