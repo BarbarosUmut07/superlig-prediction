@@ -252,12 +252,16 @@ def next_round(matches):
         return
     model = fit_model(matches, None)
     comparison = market.compare_fixtures(model, fixtures)
+    awaiting = data.awaiting_result(comparison)
     print(f"{'':<11}{'':<32}{'market':^20}{'model':^20}")
     print(f"{'date':<11}{'match':<32}{'1':>6}{'X':>7}{'2':>7}{'1':>6}{'X':>7}{'2':>7}")
-    for row in comparison.itertuples():
+    for row, is_over in zip(comparison.itertuples(), awaiting):
+        note = "  played, result not in yet" if is_over else ""
         print(f"{row.date:%Y-%m-%d} {row.home + ' - ' + row.away:<32}"
               f"{row.market_h:>6.0%}{row.market_d:>7.0%}{row.market_a:>7.0%}"
-              f"{row.model_h:>6.0%}{row.model_d:>7.0%}{row.model_a:>7.0%}")
+              f"{row.model_h:>6.0%}{row.model_d:>7.0%}{row.model_a:>7.0%}{note}")
+    if awaiting.any():
+        print("\nfootball-data.co.uk adds results in batches, usually after the whole round.")
     charts.OUTPUT_DIR.mkdir(exist_ok=True)
     path = charts.OUTPUT_DIR / "next_round.csv"
     comparison.to_csv(path, index=False, encoding="utf-8", float_format="%.4f")

@@ -10,7 +10,7 @@ A season is identified by its start year: 2015 means 2015/16.
 import difflib
 import json
 import urllib.request
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -377,6 +377,22 @@ def update_fixtures(matches):
 def load_matches(path=MATCHES_CSV):
     """Load the processed results table saved by `fetch_all`."""
     return pd.read_csv(path, parse_dates=["date"], encoding="utf-8")
+
+
+def today_in_turkey():
+    """Return today's date in Turkey (UTC+3 all year), wherever the code runs."""
+    return datetime.now(timezone(timedelta(hours=3))).date()
+
+
+def awaiting_result(fixtures, today=None):
+    """Return True for every fixture whose day is over but whose result we do not have yet.
+
+    football-data.co.uk adds results in batches, usually after a round is
+    complete, so a match played on Friday can stay in the fixtures file until
+    the next week. (A postponed match also ends up here.)
+    """
+    today = today or today_in_turkey()
+    return fixtures["date"].dt.date < today
 
 
 def load_fixtures(path=FIXTURES_CSV):

@@ -114,3 +114,8 @@ def test_parse_fixtures_keeps_only_unplayed_super_lig_matches(tmp_path):
         ("Başakşehir", "Göztepe"), ("Fenerbahçe", "Trabzonspor")]  # sorted by date
     assert list(fixtures.iloc[1][["odds_h", "odds_over", "odds_under"]]) == [1.74, 1.41, 2.74]
     assert set(fixtures["season"]) == {2026}
+
+
+def test_awaiting_result_marks_fixtures_whose_day_is_over():
+    fixtures = pd.DataFrame({"date": pd.to_datetime(["2026-12-11", "2026-12-12", "2026-12-13"])})
+    assert list(data.awaiting_result(fixtures, date(2026, 12, 12))) == [True, False, False]
