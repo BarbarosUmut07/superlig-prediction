@@ -4,6 +4,7 @@ Run with:  streamlit run app.py
 """
 
 import hashlib
+import importlib
 from datetime import timedelta
 from pathlib import Path
 
@@ -12,9 +13,31 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from predictor import data, evaluate, market, simulate, table
-from predictor.charts import AQUA, BLUE, MUTED, ORANGE, percent
-from predictor.model import DixonColes
+import predictor
+from predictor import charts, data, evaluate, market, model, simulate, table
+
+CODE_DIR = Path(predictor.__file__).parent
+
+
+def code_version():
+    """Return a fingerprint of the code in predictor/."""
+    digest = hashlib.sha1()
+    for path in sorted(CODE_DIR.glob("*.py")):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+# Streamlit Cloud pulls new commits into the running app. It runs app.py again,
+# but keeps the old versions of the predictor modules in memory, so app.py could
+# call a function that the old module does not have yet. So when the code in
+# predictor/ has changed, reload the modules, each after the ones it imports.
+if getattr(predictor, "loaded_version", None) != code_version():
+    for module in (model, market, table, data, simulate, evaluate, charts):
+        importlib.reload(module)
+    predictor.loaded_version = code_version()
+
+from predictor.charts import AQUA, BLUE, MUTED, ORANGE, percent  # noqa: E402
+from predictor.model import DixonColes  # noqa: E402
 
 APP_SIMS = 5_000      # simulations for the forecast shown in the app
 HISTORY_SIMS = 2_000  # simulations per date for the title-race line chart
@@ -31,9 +54,8 @@ st.set_page_config(page_title="Süper Lig Predictor", layout="wide")
 
 def data_version():
     """Return a fingerprint of the data files and of the model code."""
-    digest = hashlib.sha1()
-    code = sorted(Path(data.__file__).parent.glob("*.py"))
-    for path in [data.MATCHES_CSV, data.FIXTURES_CSV, *code]:
+    digest = hashlib.sha1(code_version().encode())
+    for path in [data.MATCHES_CSV, data.FIXTURES_CSV]:
         if path.exists():
             digest.update(path.read_bytes())
     return digest.hexdigest()
