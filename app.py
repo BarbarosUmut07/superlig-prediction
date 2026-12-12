@@ -186,40 +186,58 @@ def page_next(matches, season):
         return
     model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
     comparison = market.compare_fixtures(model, fixtures)
-    st.markdown(
-        "For matches that already have odds, the **betting market** is the best forecast "
-        "there is: in every season tested it beat the model (see *Model accuracy*), because "
-        "it knows this week's injuries and line-ups. The **model** column shows what our "
-        "ratings alone would say; a big difference means the market knows something "
-        "recent that the ratings have not caught up with yet.")
+    awaiting = data.awaiting_result(comparison)
+    upcoming, played = comparison[~awaiting], comparison[awaiting]
 
     def chances(row, who):
         return " / ".join(percent(getattr(row, f"{who}_{s}")) for s in ("h", "d", "a"))
 
-    st.dataframe(pd.DataFrame({
-        "Date": [f"{day:%a %d %b}" for day in comparison["date"]],
-        "Match": [f"{row.home} – {row.away}" for row in comparison.itertuples()],
-        "Market 1 / X / 2": [chances(row, "market") for row in comparison.itertuples()],
-        "Model 1 / X / 2": [chances(row, "model") for row in comparison.itertuples()],
-    }), hide_index=True, width="stretch")
+    def overview(rows):
+        return pd.DataFrame({
+            "Date": [f"{day:%a %d %b}" for day in rows["date"]],
+            "Match": [f"{row.home} – {row.away}" for row in rows.itertuples()],
+            "Market 1 / X / 2": [chances(row, "market") for row in rows.itertuples()],
+            "Model 1 / X / 2": [chances(row, "model") for row in rows.itertuples()],
+        })
 
-    columns = st.columns(2)
-    for number, row in enumerate(comparison.itertuples()):
-        box = columns[number % 2]
-        box.markdown(f"**{row.home} – {row.away}** · {row.date:%a %d %b}")
-        labels = [f"{row.home} win", "Draw", f"{row.away} win"]
-        fig = go.Figure()
-        for who, name, colour in (("market", "Market", ORANGE), ("model", "Model", BLUE)):
-            values = [getattr(row, f"{who}_{s}") for s in ("h", "d", "a")]
-            fig.add_bar(y=labels, x=values, name=name, orientation="h", marker_color=colour,
-                        text=[percent(v) for v in values], textposition="outside")
-        fig.update_xaxes(tickformat=".0%", range=[0, 1], showticklabels=False)
-        fig.update_yaxes(autorange="reversed")
-        fig.update_layout(barmode="group", legend=dict(orientation="h", y=1.2, x=0),
-                          margin=dict(l=10, r=10, t=30, b=0))
-        box.plotly_chart(dark(fig, 230), key=f"next_{number}")
-        box.caption(f"Expected goals: market {row.market_xg_h:.2f} – {row.market_xg_a:.2f}, "
-                    f"model {row.model_xg_h:.2f} – {row.model_xg_a:.2f}")
+    if upcoming.empty:
+        st.info("All listed fixtures have been played. The next matchweek usually appears "
+                "a few days before it starts.")
+    else:
+        st.markdown(
+            "For matches that already have odds, the **betting market** is the best forecast "
+            "there is: in every season tested it beat the model (see *Model accuracy*), "
+            "because it knows this week's injuries and line-ups. The **model** column shows "
+            "what our ratings alone would say; a big difference means the market knows "
+            "something recent that the ratings have not caught up with yet.")
+        st.dataframe(overview(upcoming), hide_index=True, width="stretch")
+
+        columns = st.columns(2)
+        for number, row in enumerate(upcoming.itertuples()):
+            box = columns[number % 2]
+            box.markdown(f"**{row.home} – {row.away}** · {row.date:%a %d %b}")
+            labels = [f"{row.home} win", "Draw", f"{row.away} win"]
+            fig = go.Figure()
+            for who, name, colour in (("market", "Market", ORANGE), ("model", "Model", BLUE)):
+                values = [getattr(row, f"{who}_{s}") for s in ("h", "d", "a")]
+                fig.add_bar(y=labels, x=values, name=name, orientation="h",
+                            marker_color=colour, text=[percent(v) for v in values],
+                            textposition="outside")
+            fig.update_xaxes(tickformat=".0%", range=[0, 1], showticklabels=False)
+            fig.update_yaxes(autorange="reversed")
+            fig.update_layout(barmode="group", legend=dict(orientation="h", y=1.2, x=0))
+            box.plotly_chart(dark(fig, 230), key=f"next_{number}")
+            box.caption(f"Expected goals: market {row.market_xg_h:.2f} – {row.market_xg_a:.2f}, "
+                        f"model {row.model_xg_h:.2f} – {row.model_xg_a:.2f}")
+
+    if not played.empty:
+        st.subheader("Played, result not in yet")
+        st.caption("These matches have been played, but our data source "
+                   "(football-data.co.uk) adds results in batches, usually after the whole "
+                   "round. They are added automatically the morning after it publishes them; "
+                   "until then the season forecast still simulates them. The chances below "
+                   "are what the market and the model expected before kick-off.")
+        st.dataframe(overview(played), hide_index=True, width="stretch")
 
 
 def page_match(matches, season):
