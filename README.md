@@ -172,6 +172,11 @@ have, the old data is kept. The app's cached results are keyed on a fingerprint 
 data files, so it never shows a forecast made from older data. The workflow can also be
 started by hand from the Actions tab ("Run workflow").
 
+Streamlit Community Cloud puts an app to sleep after 12 hours without visitors. A second
+workflow ([`.github/workflows/keep-awake.yml`](.github/workflows/keep-awake.yml)) opens
+the app in a headless browser every 6 hours, and presses the wake-up button if it fell
+asleep anyway.
+
 ## Limitations
 
 - The model learns about injuries, transfers and coaching changes only through the
@@ -223,7 +228,7 @@ predictor/simulate.py     Monte Carlo season simulation
 predictor/evaluate.py     walk-forward backtest, scoring rules, calibration
 predictor/charts.py       matplotlib charts for output/
 tests/                    pytest tests
-.github/workflows/        daily update on GitHub Actions
+.github/workflows/        daily update and keep-awake visits on GitHub Actions
 data/matches.csv          processed results
 data/fixtures.csv         upcoming fixtures with odds
 output/                   charts and CSVs
