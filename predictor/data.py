@@ -350,8 +350,10 @@ def parse_fixtures(path, matches):
     fixtures = pd.concat([fixtures, all_odds(raw)[0]], axis=1)
     # Between two updates of the results file a match can be in both files.
     played = set(zip(matches["season"], matches["home"], matches["away"]))
-    keep = [key not in played for key in zip(fixtures["season"], fixtures["home"],
-                                              fixtures["away"])]
+    # A Series, not a list: an empty list would select columns instead of rows.
+    keep = pd.Series([key not in played for key in zip(fixtures["season"], fixtures["home"],
+                                                        fixtures["away"])],
+                     index=fixtures.index, dtype=bool)
     return fixtures[keep].sort_values(["date", "home"]).reset_index(drop=True)[FIXTURE_COLUMNS]
 
 

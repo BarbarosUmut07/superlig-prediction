@@ -158,7 +158,8 @@ These count for the league table but are left out of the model fit.
 ## Automatic updates
 
 A GitHub Actions workflow ([`.github/workflows/update.yml`](.github/workflows/update.yml))
-runs every morning:
+runs every 6 hours (GitHub sometimes starts scheduled runs hours late, so one run a
+day was not enough):
 
 1. `python predict.py update` downloads the current season again, adds the new results
    to `data/matches.csv`, saves the upcoming fixtures to `data/fixtures.csv` and redoes

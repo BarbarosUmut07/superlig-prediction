@@ -1,11 +1,13 @@
-# Adds the newest Süper Lig results and fixtures every day and redoes the forecast.
+# Adds the newest Süper Lig results and fixtures every 6 hours and redoes the forecast.
 # If anything changed, the new files are committed to main; Streamlit Community
 # Cloud then redeploys the app by itself.
 name: Daily update
 
 on:
   schedule:
-    - cron: "17 5 * * *"  # every day at 05:17 UTC (08:17 in Turkey)
+    # Every 6 hours at minute 17 (03:17, 09:17, 15:17 and 21:17 in Turkey). GitHub can
+    # start scheduled runs hours late, so several runs a day keep the data fresh.
+    - cron: "17 */6 * * *"
   workflow_dispatch:      # "Run workflow" button on the Actions tab
 
 permissions:
