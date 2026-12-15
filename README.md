@@ -175,8 +175,9 @@ started by hand from the Actions tab ("Run workflow").
 
 Streamlit Community Cloud puts an app to sleep after 12 hours without visitors. A second
 workflow ([`.github/workflows/keep-awake.yml`](.github/workflows/keep-awake.yml)) opens
-the app in a headless browser every 6 hours, and presses the wake-up button if it fell
-asleep anyway.
+the app in a headless browser every hour, and presses the wake-up button if it fell
+asleep anyway. GitHub skips many scheduled runs (in the first days only about one in
+four ran), which is why it asks for so many.
 
 ## Limitations
 

@@ -1,11 +1,12 @@
 # Streamlit Community Cloud puts an app to sleep after 12 hours without visitors.
-# This workflow visits the app every 6 hours with a real browser so that it
-# stays awake, and wakes it up if it fell asleep anyway.
+# This workflow visits the app every hour with a real browser so that it
+# stays awake, and wakes it up if it fell asleep anyway. GitHub skips many
+# scheduled runs, so we ask for far more than the two visits a day we need.
 name: Keep the app awake
 
 on:
   schedule:
-    - cron: "43 */6 * * *"  # every 6 hours, at minute 43
+    - cron: "43 * * * *"  # every hour, at minute 43
   workflow_dispatch:
 
 jobs:
