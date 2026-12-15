@@ -9,7 +9,7 @@ check the model honestly against bookmakers.
 ## What it does
 
 - Downloads every Süper Lig result since 2015/16, with bookmaker odds, and adds new
-  results automatically every day (see [Automatic updates](#automatic-updates)).
+  results automatically within hours (see [Automatic updates](#automatic-updates)).
 - Fits a Dixon-Coles model that gives each club an attack and a defence rating, learning
   from the real results and from the goals the betting market expected before each match.
 - Predicts any match: win/draw/loss chances, expected goals and the most likely scores.
@@ -158,8 +158,8 @@ These count for the league table but are left out of the model fit.
 ## Automatic updates
 
 A GitHub Actions workflow ([`.github/workflows/update.yml`](.github/workflows/update.yml))
-runs every 6 hours (GitHub sometimes starts scheduled runs hours late, so one run a
-day was not enough):
+runs every hour (GitHub skips or delays many scheduled runs, so it asks for far more than
+it needs; a run without new data commits nothing):
 
 1. `python predict.py update` downloads the current season again, adds the new results
    to `data/matches.csv`, saves the upcoming fixtures to `data/fixtures.csv` and redoes
