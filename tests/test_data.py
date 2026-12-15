@@ -116,6 +116,19 @@ def test_parse_fixtures_keeps_only_unplayed_super_lig_matches(tmp_path):
     assert set(fixtures["season"]) == {2026}
 
 
+def test_parse_fixtures_without_super_lig_matches_is_empty(tmp_path):
+    # Between two rounds the file can hold other leagues only.
+    path = tmp_path / "fixtures.csv"
+    lines = ["Div,Date,Time,HomeTeam,AwayTeam,AvgH,AvgD,AvgA,Avg>2.5,Avg<2.5",
+             "E2,16/12/2026,19:45,Barnsley,Reading,2.1,3.4,3.3,1.9,1.9"]
+    path.write_text("\n".join(lines), encoding="latin-1")
+    played = results([("2026-12-05", "Galatasaray", "Konyaspor", 3, 0)])
+
+    fixtures = data.parse_fixtures(path, played)
+    assert list(fixtures.columns) == data.FIXTURE_COLUMNS
+    assert fixtures.empty
+
+
 def test_awaiting_result_marks_fixtures_whose_day_is_over():
     fixtures = pd.DataFrame({"date": pd.to_datetime(["2026-12-11", "2026-12-12", "2026-12-13"])})
     assert list(data.awaiting_result(fixtures, date(2026, 12, 12))) == [True, False, False]
