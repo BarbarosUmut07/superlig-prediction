@@ -434,7 +434,7 @@ def main():
     page = st.sidebar.radio("Page", list(PAGES))
     season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label))
     st.sidebar.caption(f"Results up to {matches['date'].max():%d %B %Y}. "
-                       "New results are added automatically every day.")
+                       "New results are added automatically every hour.")
     PAGES[page](matches, season)
 
 
