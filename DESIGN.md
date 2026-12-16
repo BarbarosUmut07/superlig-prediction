@@ -159,7 +159,7 @@ A plum-black night under floodlights, chalk text, one flare of magenta for the a
 
 **The Flare Is Ours Rule.** Terrace Flare and Flare Text are the app's voice: controls, selection and labels. They never encode a club, a forecast or a forecaster, so a reader never mistakes the accent for data.
 
-**The Club Colours Rule.** Club colours appear only on that club's own page, and only as a faint glow behind the page (at most 32% at the top, 16% in the corners), a stronger glow inside the main panel, a stripe of both colours, and the panel's small labels when they are readable. Every glow is capped by `strongest_glow`, so chalk text keeps a contrast of 4.5 or more. Text stays chalk, and charts keep blue for the model and orange for the market. Shared pages (table, forecasts, matches) never use club colours, so no club looks favoured. The colours live in `data/club_colours.csv`.
+**The Club Colours Rule.** Club colours appear only on that club's own page, and only as a clear glow behind the page (at most 60% at the top, 35% in the corners, over a page tinted 10% with the club colour), a stronger glow inside the main panel, a stripe of both colours, and the panel's small labels when they are readable. Every glow is capped by `strongest_glow`, so chalk text keeps a contrast of 4.5 or more. Text stays chalk, and charts keep blue for the model and orange for the market. Shared pages (table, forecasts, matches) never use club colours, so no club looks favoured. The colours live in `data/club_colours.csv`.
 
 ## Typography
 
