@@ -408,8 +408,9 @@ simulated from the market's probabilities instead. Each simulated table is ranke
 2022/23 that were awarded 3-0 after two clubs withdrew count for the table but not for
 the model.
 
-**Limitations.** The model only knows results. It knows nothing about injuries, transfers,
-coaching changes or line-ups, so a club's improvement only shows after the results do.
+**Limitations.** The model learns about injuries, transfers and coaching changes only
+through the odds of matches already played, so news shows up one match later than in
+the market.
 Point deductions are only applied if they are listed in `data/deductions.csv`. The ranges
 shown reflect the luck of the remaining matches, not the uncertainty about how good each
 club really is.
