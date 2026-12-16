@@ -249,6 +249,35 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
                  font-size: var(--type-minor-number); line-height: 1;
                  font-variant-numeric: tabular-nums; }
 .board li:first-child .chance { font-size: var(--type-number); }
+/* Fixture list. Market and Model labels carry their fixed colours. */
+.fixtures { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem;
+            border: 1px solid #3b313d; border-radius: 8px; overflow: hidden;
+            font-variant-numeric: tabular-nums; color: #f0efec; }
+.fixtures th { background: #1b151c; color: #c1bbc3; font-weight: 400; text-align: left;
+               padding: 0.55rem 0.75rem; border-bottom: 1px solid #3b313d; }
+.fixtures th.market { color: #d95926; }
+.fixtures th.model { color: #3987e5; }
+.fixtures td { padding: 0.55rem 0.75rem; border-bottom: 1px solid #2e2630; white-space: nowrap; }
+.fixtures tbody tr:last-child td { border-bottom: 0; }
+.fixtures td.match { font-weight: 600; white-space: normal; }
+.fixtures td.date { color: #c1bbc3; }
+@media (max-width: 640px) {
+  .fixtures thead { position: absolute; width: 1px; height: 1px; overflow: hidden;
+                    clip: rect(0 0 0 0); }
+  .fixtures tr { display: grid; grid-template-columns: 1fr 1fr; column-gap: 0.75rem;
+                 padding: 0.75rem; border-bottom: 1px solid #2e2630; }
+  .fixtures tbody tr:last-child { border-bottom: 0; }
+  .fixtures td { display: block; padding: 0; border: 0; }
+  .fixtures td.match { grid-column: 1 / -1; grid-row: 1; }
+  .fixtures td.date { grid-column: 1 / -1; grid-row: 2; }
+  .fixtures td.date { font-size: 0.8125rem; margin: 0.1rem 0 0.5rem; }
+  .fixtures td.market::before, .fixtures td.model::before {
+    content: attr(data-label); display: block; font-size: 0.75rem; font-weight: 600;
+    letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.15rem;
+  }
+  .fixtures td.market::before { color: #d95926; }
+  .fixtures td.model::before { color: #3987e5; }
+}
 </style>
 """
 
@@ -263,6 +292,20 @@ def menu_button_style(title):
             " color: #f0efec; font-family: 'Big Shoulders Display', sans-serif;"
             " font-weight: 700; font-size: 1.125rem; letter-spacing: 0.06em;"
             " text-transform: uppercase; white-space: nowrap; }}")
+
+
+def fixture_table(rows):
+    """Fixtures with market and model chances: a table on wide screens, and on a
+    phone one short block per match, so nothing runs off the side."""
+    body = "".join(
+        f'<tr><td class="date">{html.escape(date)}</td>'
+        f'<td class="match">{html.escape(match)}</td>'
+        f'<td class="market" data-label="Market 1 / X / 2">{html.escape(market)}</td>'
+        f'<td class="model" data-label="Model 1 / X / 2">{html.escape(model)}</td></tr>'
+        for date, match, market, model in rows)
+    return ('<table class="fixtures"><thead><tr><th>Date</th><th>Match</th>'
+            '<th class="market">Market 1 / X / 2</th><th class="model">Model 1 / X / 2</th>'
+            f"</tr></thead><tbody>{body}</tbody></table>")
 
 
 def panel(title, text, lit=False):
@@ -473,12 +516,9 @@ def page_next(matches, season):
         return " / ".join(percent(getattr(row, f"{who}_{s}")) for s in ("h", "d", "a"))
 
     def overview(rows):
-        return pd.DataFrame({
-            "Date": [f"{day:%a %d %b}" for day in rows["date"]],
-            "Match": [f"{row.home} – {row.away}" for row in rows.itertuples()],
-            "Market 1 / X / 2": [chances(row, "market") for row in rows.itertuples()],
-            "Model 1 / X / 2": [chances(row, "model") for row in rows.itertuples()],
-        })
+        return fixture_table([(f"{row.date:%a %d %b}", f"{row.home} – {row.away}",
+                               chances(row, "market"), chances(row, "model"))
+                              for row in rows.itertuples()])
 
     if upcoming.empty:
         st.title("Next matchweek")
@@ -492,7 +532,7 @@ def page_next(matches, season):
             "knows this week's injuries and line-ups. The <strong>model</strong> column shows "
             "what our ratings alone would say; a big difference means the market knows "
             "something recent that the ratings have not caught up with yet.</p></section>")
-        st.dataframe(overview(upcoming), hide_index=True, width="stretch")
+        st.html(overview(upcoming))
 
         # Two cards per row, so on a phone, where columns stack, they stay in date order.
         for number, row in enumerate(upcoming.itertuples()):
@@ -522,7 +562,7 @@ def page_next(matches, season):
                    "round. They are added automatically the morning after it publishes them; "
                    "until then the season forecast still simulates them. The chances below "
                    "are what the market and the model expected before kick-off.")
-        st.dataframe(overview(played), hide_index=True, width="stretch")
+        st.html(overview(played))
 
 
 def page_match(matches, season):

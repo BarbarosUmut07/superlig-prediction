@@ -215,6 +215,8 @@ Gently rounded corners: 8px on inputs, tables and cards (Streamlit defaults), 14
 
 **Metric tile.** An uppercase Flare Text label above a Big Shoulders number, no border or background; on the season forecast four, 140px wide, in a wrapping row so a phone shows two per line.
 
+**Fixture list.** The overview of the next matchweek (and of played matches awaiting a result) is an HTML table, not a dataframe, so it can change shape. On wide screens: Date, Match (600), Market 1 / X / 2 and Model 1 / X / 2, with a Stand header whose Market and Model labels are written in Market Orange and Model Blue. Below 640px each match becomes one block: the match, the date under it in Chalk Soft, then market and model chances side by side, each under a small uppercase label in its fixed colour. Nothing runs off the side at 320px.
+
 **Fixture card.** A bordered container per upcoming match: the fixture in Big Shoulders, the date as a caption, grouped Market Orange and Model Blue bars, and expected goals underneath.
 
 **Probability heatmap.** A grid ramping from Terrace Night through Heat Deep to Model Blue, the percentage written in Chalk in each cell (blank under 0.5%), axis labels on top. Used for final positions and for exact scores.

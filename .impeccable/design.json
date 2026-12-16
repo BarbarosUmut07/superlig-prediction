@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-16T13:43:22+00:00",
+  "generatedAt": "2026-12-16T13:46:35+00:00",
   "title": "Design System: Süper Lig Predictor",
   "extensions": {
     "colorMeta": {
@@ -458,6 +458,14 @@
       "description": "Chances shaded in Model Blue; <1% dimmed.",
       "html": "<table class=\"ds-table\"><thead><tr><th>Club</th><th>Points</th><th>Title</th><th>Top 4</th><th>Relegation</th></tr></thead><tbody><tr><td>Galatasaray</td><td>38</td><td style=\"background:rgba(57,135,229,.44)\">72%</td><td style=\"background:rgba(57,135,229,.58)\">&gt;99%</td><td class=\"dim\">&lt;1%</td></tr><tr class=\"mine\"><td>Beşiktaş</td><td>32</td><td style=\"background:rgba(57,135,229,.14)\">12%</td><td style=\"background:rgba(57,135,229,.55)\">93%</td><td class=\"dim\">&lt;1%</td></tr><tr><td>Eyüpspor</td><td>4</td><td class=\"dim\">&lt;1%</td><td class=\"dim\">&lt;1%</td><td style=\"background:rgba(57,135,229,.58)\">&gt;99%</td></tr></tbody></table>",
       "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-table{border-collapse:separate;border-spacing:0;border:1px solid #3b313d;border-radius:8px;overflow:hidden;background:#120d13;font-size:14px;}.ds-table th{background:#1b151c;font-weight:400;color:#c1bbc3;text-align:left;}.ds-table th,.ds-table td{padding:8px 10px;border-bottom:1px solid #3b313d;}.ds-table td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;}.ds-table .dim{color:rgba(240,239,236,.55);}.ds-table .mine td:first-child{background:rgba(240,239,236,.14);}.ds-table tbody tr:hover td:first-child{color:#f47faa;}"
+    },
+    {
+      "name": "Fixture list",
+      "kind": "card",
+      "refersTo": "data-table",
+      "description": "Next matchweek overview; one block per match on a phone.",
+      "html": "<table class=\"ds-fx\"><thead><tr><th>Date</th><th>Match</th><th class=\"mk\">Market 1 / X / 2</th><th class=\"md\">Model 1 / X / 2</th></tr></thead><tbody><tr><td class=\"dt\">Sat 19 Dec</td><td class=\"m\">Çorum FK – Amedspor</td><td>38% / 28% / 34%</td><td>34% / 22% / 44%</td></tr><tr><td class=\"dt\">Mon 21 Dec</td><td class=\"m\">Fenerbahçe – Trabzonspor</td><td>53% / 23% / 24%</td><td>55% / 20% / 25%</td></tr></tbody></table>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-fx{border-collapse:separate;border-spacing:0;border:1px solid #3b313d;border-radius:8px;overflow:hidden;font-size:14px;font-variant-numeric:tabular-nums;}.ds-fx th{background:#1b151c;color:#c1bbc3;font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid #3b313d;}.ds-fx th.mk{color:#d95926;}.ds-fx th.md{color:#3987e5;}.ds-fx td{padding:9px 12px;border-bottom:1px solid #2e2630;white-space:nowrap;}.ds-fx tr:last-child td{border-bottom:0;}.ds-fx .m{font-weight:600;}.ds-fx .dt{color:#c1bbc3;}.ds-fx tbody tr:hover td{background:rgba(240,239,236,.04);}"
     },
     {
       "name": "Fixture card",
