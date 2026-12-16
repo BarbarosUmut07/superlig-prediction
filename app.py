@@ -174,6 +174,11 @@ STYLE = """
 [data-testid="stSidebar"] [data-testid="stHeading"] h1 {
   font-size: var(--type-section); line-height: 1.05;
 }
+/* Running text keeps a comfortable reading measure on wide screens. */
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] > p,
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] li { max-width: 72ch; text-wrap: pretty; }
+/* Formulas line up with the text instead of floating in the middle. */
+[data-testid="stMain"] .stMarkdown:has(.katex-display) > div { margin-left: 0; align-self: flex-start; }
 [data-testid="stMetricLabel"] p {
   color: #f47faa; text-transform: uppercase; letter-spacing: 0.08em;
   font-size: 0.8rem; font-weight: 600;
@@ -825,41 +830,54 @@ def page_accuracy(matches, season):
 
 def page_about(matches, season):
     """How the model works, the data and the limitations."""
-    st.title("About")
-    st.markdown(f"""
-**The model.** A Dixon-Coles (1997) model. Every club has an attack and a defence strength;
-goals are Poisson distributed with
+    st.html('<section class="panel lit"><h1>Built on results and the market</h1><p>Every '
+            "club gets an attack and a defence rating, learned from its results and from "
+            "the goals the betting market expected before each match. The ratings predict "
+            "any match, and thousands of simulated seasons turn them into title, top 4 and "
+            "relegation chances.</p></section>")
 
-- home goals: `λ = exp(intercept + home_adv + attack[home] + defence[away])`
-- away goals: `μ = exp(intercept + attack[away] + defence[home])`
+    st.header("The model")
+    st.markdown("A Dixon-Coles (1997) model. Every club has an attack strength *a* and a "
+                "defence strength *d*; goals are Poisson distributed, with home goals λ and "
+                "away goals μ:")
+    st.latex(r"\lambda = e^{\,c \,+\, h \,+\, a_\text{home} \,+\, d_\text{away}}")
+    st.latex(r"\mu = e^{\,c \,+\, a_\text{away} \,+\, d_\text{home}}")
+    st.markdown("Here *c* is the intercept and *h* the home advantage. A correction τ "
+                "adjusts the low scores 0-0, 1-0, 0-1 and 1-1.")
 
-and a correction `τ` for the low scores 0-0, 1-0, 0-1 and 1-1.
+    st.header("Learning from the market")
+    st.markdown(
+        "Before every match, the home/draw/away and over/under 2.5 goals odds tell us how "
+        "many goals the betting market expected from each side. The model does not learn "
+        "from the real goals alone, but from 20% real goals + 80% market goals. A lucky 1-0 "
+        "then counts less, and the market's knowledge of injuries, transfers and line-ups "
+        "flows into the ratings. Recent matches count more (a match ten weeks old has half "
+        "the weight). These settings were chosen on the seasons 2022/23 to 2024/25 only.")
 
-**Results + market.** Before every match, the home/draw/away and over/under 2.5 goals
-odds tell us how many goals the betting market expected from each side. The model does
-not learn from the real goals alone, but from 20% real goals + 80% market goals. A lucky
-1-0 then counts less, and the market's knowledge of injuries, transfers and line-ups
-flows into the ratings. Recent matches count more (a match ten weeks old has half the
-weight). These settings were chosen on the seasons 2022/23 to 2024/25 only.
+    st.header("The season forecast")
+    st.markdown(
+        "Every remaining fixture is simulated thousands of times from the model's score "
+        "probabilities; fixtures of the coming days that already have bookmaker odds are "
+        "simulated from the market's probabilities instead. Each simulated table is ranked "
+        "with the Süper Lig tie-break rules (head-to-head first), and the percentages are "
+        "simply how often something happened.")
 
-**The forecast.** Every remaining fixture is simulated thousands of times from the model's
-score probabilities; fixtures of the coming days that already have bookmaker odds are
-simulated from the market's probabilities instead. Each simulated table is ranked with the Süper Lig tie-break rules
-(head-to-head first), and the percentages are simply how often something happened.
+    st.header("The data")
+    st.markdown(
+        f"{len(matches):,} Süper Lig matches from {matches['date'].min():%B %Y} to "
+        f"{matches['date'].max():%d %B %Y}, results and bookmaker odds from "
+        "[football-data.co.uk](https://www.football-data.co.uk/turkeym.php). The 29 matches "
+        "of 2022/23 that were awarded 3-0 after two clubs withdrew count for the table but "
+        "not for the model.")
 
-**The data.** {len(matches):,} Süper Lig matches from {matches['date'].min():%B %Y} to
-{matches['date'].max():%d %B %Y}, results and bookmaker odds from
-[football-data.co.uk](https://www.football-data.co.uk/turkeym.php). The 29 matches of
-2022/23 that were awarded 3-0 after two clubs withdrew count for the table but not for
-the model.
-
-**Limitations.** The model learns about injuries, transfers and coaching changes only
-through the odds of matches already played, so news shows up one match later than in
-the market.
-Point deductions are only applied if they are listed in `data/deductions.csv`. The ranges
-shown reflect the luck of the remaining matches, not the uncertainty about how good each
-club really is.
-""")
+    st.header("Limitations")
+    st.markdown(
+        "- The model learns about injuries, transfers and coaching changes only through the "
+        "odds of matches already played, so news shows up one match later than in the "
+        "market.\n"
+        "- Point deductions are only applied if they are listed in `data/deductions.csv`.\n"
+        "- The ranges shown reflect the luck of the remaining matches, not the uncertainty "
+        "about how good each club really is.")
 
 
 PAGES = {
