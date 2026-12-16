@@ -654,27 +654,95 @@ def page_match(matches, season):
                "correction for low scores.")
 
 
+def label_positions(names, x, y, x_range, y_range, width=320, height=440):
+    """Place each club's name above, below, right or left of its dot, whichever
+    does not cover a name already placed. Sizes are estimated for a phone-wide
+    chart (the tightest case), in pixels."""
+    def to_px(value, low, high, size):
+        return (value - low) / (high - low) * size
+
+    placed, positions = [], []
+    for name, vx, vy in zip(names, x, y):
+        px, py = to_px(vx, *x_range, width), to_px(vy, *y_range, height)
+        w, h = 6 * len(name) + 4, 13
+        boxes = {"top center": (px - w / 2, py - 8 - h), "bottom center": (px - w / 2, py + 8),
+                 "middle right": (px + 8, py - h / 2), "middle left": (px - 8 - w, py - h / 2)}
+        for position, (left, top) in boxes.items():
+            if all(left + w <= a or a + b <= left or top + h <= c or c + d <= top
+                   for a, c, b, d in placed):
+                break
+        else:
+            position, (left, top) = "top center", boxes["top center"]
+        placed.append((left, top, w, h))
+        positions.append(position)
+    return positions
+
+
 def page_ratings(matches, season):
-    """Attack against defence for every club of the season."""
-    st.title("Club ratings")
-    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
+    """How many goals each club scores and concedes against an average club."""
+    last = matches["date"].max().date()
+    model = fit_model(VERSION, last + timedelta(days=1))
     ratings = model.ratings()
     ratings = ratings[ratings["team"].isin(data.season_teams(matches, season))]
     ratings = ratings.reset_index(drop=True)
-    ratings.index += 1
+    # The model's ratings are on a log scale; written as "% more goals than an
+    # average club" they say the same thing in a fan's terms.
+    scored = np.exp(ratings["attack"]) - 1
+    conceded = np.exp(ratings["defence"]) - 1
+    ratio = np.exp(ratings["rating"])
 
+    def signed(value):
+        return f"{value:+.0%}".replace("-", "−")
+
+    top = ratings.iloc[0]
+    def more(value, up, down):
+        return f"{abs(value):.0%} {up if value >= 0 else down}"
+
+    basis = (f"Ratings after results up to {last:%d %B %Y}. Against an average club, "
+             f"{top.team} score {more(scored[0], 'more', 'fewer')} goals and concede "
+             f"{more(conceded[0], 'more', 'fewer')}.")
+    attack = scored.sort_values(ascending=False).index[:3]
+    defence = conceded.sort_values().index[:3]
+    columns = (board_column("Best attack", [(ratings["team"][i], signed(scored[i]))
+                                            for i in attack])
+               + board_column("Best defence", [(ratings["team"][i], signed(conceded[i]))
+                                               for i in defence]))
+    st.html(f'<section class="panel lit"><h1>{html.escape(top.team)} top the ratings</h1>'
+            f'<p>{html.escape(basis)}</p><div class="board">{columns}</div></section>')
+
+    st.header("Attack and defence")
+    pad_x = (scored.max() - scored.min()) * 0.12
+    pad_y = (conceded.max() - conceded.min()) * 0.08
+    x_range = [scored.min() - pad_x, scored.max() + pad_x]
+    y_range = [conceded.min() - pad_y, conceded.max() + pad_y]  # fewer conceded is up
     fig = go.Figure(go.Scatter(
-        x=ratings["attack"], y=ratings["defence"], text=ratings["team"],
-        mode="markers+text", textposition="top center", marker=dict(size=11, color=BLUE),
-        hovertemplate="%{text}<br>attack %{x:.2f}<br>defence %{y:.2f}<extra></extra>"))
+        x=scored, y=conceded, text=ratings["team"], mode="markers+text",
+        textposition=label_positions(ratings["team"], scored, conceded, x_range, y_range),
+        textfont=dict(size=11), cliponaxis=False, marker=dict(size=11, color=BLUE),
+        hovertemplate="%{text}<br>scores %{x:+.0%}<br>concedes %{y:+.0%}<extra></extra>"))
     fig.add_vline(x=0, line_color=MUTED, line_width=1)
     fig.add_hline(y=0, line_color=MUTED, line_width=1)
-    fig.update_xaxes(title="Attack (right = scores more)")
-    fig.update_yaxes(title="Defence (up = concedes fewer)", autorange="reversed")
+    fig.update_xaxes(title="Goals scored vs an average club", tickformat="+.0%",
+                     range=x_range)
+    fig.update_yaxes(title="Goals conceded (fewer is up)", tickformat="+.0%",
+                     range=y_range[::-1])
     st.plotly_chart(dark(fig, 560))
-    st.caption("0 is an average club. The best clubs are in the top-right corner. "
-               f"Home advantage: x{np.exp(model.home_adv):.2f} goals; rho {model.rho:.3f}.")
-    st.dataframe(ratings.round(2).rename(columns=str.capitalize), width="stretch")
+    st.caption("0 is an average club; the best clubs are in the top-right corner.")
+
+    st.header("Every club")
+    table = pd.DataFrame({"Club": ratings["team"], "Scores": scored, "Concedes": conceded,
+                          "Goal ratio": ratio})
+    st.dataframe(
+        table.style.format({"Scores": signed, "Concedes": signed, "Goal ratio": "{:.2f}"}),
+        hide_index=True, height=35 * (len(table) + 1) + 3,
+        column_config={"Club": st.column_config.Column(width=120),
+                       "Scores": st.column_config.Column(width=72),
+                       "Concedes": st.column_config.Column(width=72),
+                       "Goal ratio": st.column_config.Column(width=72)})
+    st.caption("Against an average club on neutral ground: goals scored and conceded "
+               "compared with an average club, and goals scored per goal conceded (1.00 is "
+               f"average). Home clubs score {np.exp(model.home_adv):.2f} times as many goals "
+               f"as away from home. Low-score correction (rho): {model.rho:.3f}.")
 
 
 def page_accuracy(matches, season):
