@@ -1,0 +1,532 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T13:46:35+00:00",
+  "title": "Design System: Süper Lig Predictor",
+  "extensions": {
+    "colorMeta": {
+      "terrace-night": {
+        "role": "neutral",
+        "displayName": "Terrace Night",
+        "canonical": "#120d13",
+        "oklch": "oklch(16.8% 0.015 320.7)",
+        "purpose": "page and chart background, and the low end of heatmaps.",
+        "tonalRamp": [
+          "#0c0b0c",
+          "#262426",
+          "#444144",
+          "#645f65",
+          "#868088",
+          "#a8a3a9",
+          "#cbc8cc",
+          "#f0eef0"
+        ]
+      },
+      "stand": {
+        "role": "neutral",
+        "displayName": "Stand",
+        "canonical": "#1b151c",
+        "oklch": "oklch(20.6% 0.016 321.5)",
+        "purpose": "the sidebar, table headers and the lower end of panels.",
+        "tonalRamp": [
+          "#0c0b0c",
+          "#262426",
+          "#444145",
+          "#655f66",
+          "#877f88",
+          "#a9a3aa",
+          "#ccc7cc",
+          "#f0edf0"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised",
+        "canonical": "#231b25",
+        "oklch": "oklch(23.6% 0.022 319.5)",
+        "purpose": "inputs, and the top of panels.",
+        "tonalRamp": [
+          "#0c0a0d",
+          "#262427",
+          "#454046",
+          "#665e67",
+          "#887e8b",
+          "#aaa2ac",
+          "#ccc7cd",
+          "#f0edf1"
+        ]
+      },
+      "rail": {
+        "role": "neutral",
+        "displayName": "Rail",
+        "canonical": "#3b313d",
+        "oklch": "oklch(32.9% 0.025 320.6)",
+        "purpose": "borders of panels, inputs and tables, and the scoreboard dividers.",
+        "tonalRamp": [
+          "#0c0a0d",
+          "#262427",
+          "#454046",
+          "#665e68",
+          "#897e8c",
+          "#aaa2ac",
+          "#cdc7ce",
+          "#f0edf1"
+        ]
+      },
+      "gridline": {
+        "role": "neutral",
+        "displayName": "Gridline",
+        "canonical": "#2e2630",
+        "oklch": "oklch(28.2% 0.021 319.5)",
+        "purpose": "axes and grid lines in image charts, and the scoreboard row lines.",
+        "tonalRamp": [
+          "#0c0a0d",
+          "#262427",
+          "#454046",
+          "#655e67",
+          "#887f8a",
+          "#a9a2ab",
+          "#ccc7cd",
+          "#f0edf1"
+        ]
+      },
+      "chalk": {
+        "role": "neutral",
+        "displayName": "Chalk",
+        "canonical": "#f0efec",
+        "oklch": "oklch(95.2% 0.004 91.4)",
+        "purpose": "all primary text, and the text written inside heatmap cells.",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252524",
+          "#424241",
+          "#62615f",
+          "#838280",
+          "#a6a5a3",
+          "#c9c9c8",
+          "#efeeee"
+        ]
+      },
+      "chalk-soft": {
+        "role": "neutral",
+        "displayName": "Chalk Soft",
+        "canonical": "#c1bbc3",
+        "oklch": "oklch(79.9% 0.013 317.7)",
+        "purpose": "text inside panels, tick and axis labels in image charts.",
+        "tonalRamp": [
+          "#0c0b0c",
+          "#262526",
+          "#434144",
+          "#646065",
+          "#868087",
+          "#a7a3a9",
+          "#cbc8cc",
+          "#efeef0"
+        ]
+      },
+      "draw-grey": {
+        "role": "neutral",
+        "displayName": "Draw Grey",
+        "canonical": "#969098",
+        "oklch": "oklch(66.1% 0.014 317.7)",
+        "purpose": "the draw outcome, the naive baseline, reference lines (zero lines, the \"perfect\" calibration line).",
+        "tonalRamp": [
+          "#0c0b0c",
+          "#262426",
+          "#434144",
+          "#645f65",
+          "#868088",
+          "#a8a3a9",
+          "#cbc8cc",
+          "#efeef0"
+        ]
+      },
+      "terrace-flare": {
+        "role": "primary",
+        "displayName": "Terrace Flare",
+        "canonical": "#d3317b",
+        "oklch": "oklch(58.6% 0.205 358.2)",
+        "purpose": "the app's own accent, set as Streamlit's `primaryColor`: selected states, slider, focus, the multiselect tags (white text on it, 4.7:1). Never used for data.",
+        "tonalRamp": [
+          "#1b020b",
+          "#391925",
+          "#6b2541",
+          "#a22f60",
+          "#d93b81",
+          "#ee79a4",
+          "#feafc8",
+          "#fee8ee"
+        ]
+      },
+      "flare-text": {
+        "role": "primary",
+        "displayName": "Flare Text",
+        "canonical": "#f47faa",
+        "oklch": "oklch(73.9% 0.150 358.1)",
+        "purpose": "the accent as text on dark surfaces: scoreboard labels (\"Title\", \"Relegation\"), metric labels, links (7.7:1 on Terrace Night).",
+        "tonalRamp": [
+          "#17050b",
+          "#341d25",
+          "#622f42",
+          "#934261",
+          "#c55782",
+          "#dc87a5",
+          "#f1b6c9",
+          "#ffe7ee"
+        ]
+      },
+      "model-blue": {
+        "role": "primary",
+        "displayName": "Model Blue",
+        "canonical": "#3987e5",
+        "oklch": "oklch(62.2% 0.161 255.1)",
+        "purpose": "the model's forecasts in every chart and table, and the bright end of probability heatmaps. In a single-match chart it also marks the home win.",
+        "tonalRamp": [
+          "#020b1c",
+          "#172639",
+          "#21436c",
+          "#2a62a5",
+          "#3682de",
+          "#71a8ee",
+          "#a8ccfb",
+          "#e5f0fe"
+        ]
+      },
+      "market-orange": {
+        "role": "primary",
+        "displayName": "Market Orange",
+        "canonical": "#d95926",
+        "oklch": "oklch(62.2% 0.173 40.1)",
+        "purpose": "the betting market and the bookmakers in every comparison chart. In a single-match chart it also marks the away win.",
+        "tonalRamp": [
+          "#190401",
+          "#371d14",
+          "#682f1a",
+          "#9d411e",
+          "#d35523",
+          "#e78866",
+          "#f9b8a1",
+          "#feeae3"
+        ]
+      },
+      "results-aqua": {
+        "role": "secondary",
+        "displayName": "Results Aqua",
+        "canonical": "#199e70",
+        "oklch": "oklch(62.1% 0.128 163.1)",
+        "purpose": "the results-only model in backtest charts.",
+        "tonalRamp": [
+          "#000f07",
+          "#152a20",
+          "#1a4d38",
+          "#187251",
+          "#15996c",
+          "#6ab894",
+          "#a5d6be",
+          "#dcf6e8"
+        ]
+      },
+      "heat-deep": {
+        "role": "neutral",
+        "displayName": "Heat Deep",
+        "canonical": "#104281",
+        "oklch": "oklch(38.5% 0.118 256.7)",
+        "purpose": "the middle of the heatmap ramp, and its brightest end in image charts.",
+        "tonalRamp": [
+          "#040b17",
+          "#1c2634",
+          "#2d4362",
+          "#3e6294",
+          "#5283c7",
+          "#82a7db",
+          "#b2cbee",
+          "#e5effe"
+        ]
+      },
+      "heat-peak": {
+        "role": "neutral",
+        "displayName": "Heat Peak",
+        "canonical": "#cde2fb",
+        "oklch": "oklch(90.5% 0.041 252.8)",
+        "purpose": "the middle of the heatmap ramp, and its brightest end in image charts.",
+        "tonalRamp": [
+          "#080b0f",
+          "#22252a",
+          "#3a434d",
+          "#556373",
+          "#71849a",
+          "#98a7b8",
+          "#c0cad6",
+          "#eaeff5"
+        ]
+      },
+      "series-amber": {
+        "role": "secondary",
+        "displayName": "Series Amber",
+        "canonical": "#c98500",
+        "oklch": "oklch(67.0% 0.143 73.2)",
+        "purpose": "extra lines when a chart needs more series than the named ones. They follow blue, orange and aqua in the Plotly colorway, then Chalk Soft. Lines that are neither the model nor the market (clubs in the title race) use only these, Chalk Soft, Aqua and Draw Grey; the reader's own club is drawn in Chalk.",
+        "tonalRamp": [
+          "#130900",
+          "#302210",
+          "#593b0d",
+          "#83570d",
+          "#b07401",
+          "#cd9b57",
+          "#e5c399",
+          "#feebd5"
+        ]
+      },
+      "series-violet": {
+        "role": "secondary",
+        "displayName": "Series Violet",
+        "canonical": "#9085e9",
+        "oklch": "oklch(67.0% 0.145 286.8)",
+        "purpose": "extra lines when a chart needs more series than the named ones. They follow blue, orange and aqua in the Plotly colorway, then Chalk Soft. Lines that are neither the model nor the market (clubs in the title race) use only these, Chalk Soft, Aqua and Draw Grey; the reader's own club is drawn in Chalk.",
+        "tonalRamp": [
+          "#0a0819",
+          "#242236",
+          "#403b67",
+          "#5e569c",
+          "#7e72d3",
+          "#a09be4",
+          "#c5c3f5",
+          "#edecfe"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "hero": {
+        "displayName": "Hero",
+        "purpose": "Main message inside a lead panel, and a page title outside one."
+      },
+      "scoreboard": {
+        "displayName": "Scoreboard",
+        "purpose": "Metric values and the leader of each scoreboard column."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headings, panel titles, the sidebar app name."
+      },
+      "scoreboard-minor": {
+        "displayName": "Scoreboard Minor",
+        "purpose": "The other clubs in a scoreboard column."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Fixture names."
+      },
+      "board-label": {
+        "displayName": "Board Label",
+        "purpose": "Scoreboard column labels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Paragraphs."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Widget labels, table cells, captions."
+      },
+      "metric-label": {
+        "displayName": "Metric Label",
+        "purpose": "Labels above metric values."
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "surfaces": [
+      {
+        "name": "lead-panel",
+        "value": "radial-gradient(120% 90% at 50% -30%, rgba(211,49,123,0.22), rgba(211,49,123,0) 60%), linear-gradient(180deg, #231b25, #1b151c)",
+        "purpose": "The one floodlit panel per page."
+      },
+      {
+        "name": "panel",
+        "value": "linear-gradient(180deg, #231b25, #1b151c)",
+        "purpose": "Notices and empty states."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sidebar-collapse",
+        "value": "768px",
+        "source": "Streamlit default: below this width the sidebar starts collapsed behind its toggle"
+      }
+    ],
+    "fonts": [
+      {
+        "family": "Big Shoulders Display",
+        "files": [
+          "static/fonts/big-shoulders-display-latin.woff2",
+          "static/fonts/big-shoulders-display-latin-ext.woff2"
+        ],
+        "license": "static/fonts/OFL.txt",
+        "note": "< and > are excluded from its unicode range"
+      }
+    ],
+    "charts": {
+      "plotlyColorway": [
+        "#3987e5",
+        "#d95926",
+        "#199e70",
+        "#c98500",
+        "#9085e9",
+        "#c1bbc3"
+      ],
+      "heatRampApp": [
+        "#120d13",
+        "#104281",
+        "#3987e5"
+      ],
+      "heatRampImages": [
+        "#120d13",
+        "#104281",
+        "#3987e5",
+        "#cde2fb"
+      ],
+      "helpers": [
+        "app.dark()",
+        "app.heatmap()",
+        "app.panel()",
+        "app.board_column()",
+        "predictor.charts.apply_theme()",
+        "predictor.charts.percent()"
+      ]
+    }
+  },
+  "components": [
+    {
+      "name": "Lead panel with scoreboard",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "A page's main message, with title and relegation contenders.",
+      "html": "<section class=\"ds-panel\"><h1>Galatasaray are title favourites</h1><p>Süper Lig 2026/27. Results up to 14 December 2026: 135 of 306 matches played.</p><div class=\"ds-board\"><div><h2>Title</h2><ol><li><span>Galatasaray</span><b>72%</b></li><li><span>Beşiktaş</span><b>12%</b></li><li><span>Trabzonspor</span><b>12%</b></li></ol></div><div><h2>Relegation</h2><ol><li><span>Eyüpspor</span><b>&gt;99%</b></li><li><span>Gaziantep FK</span><b>83%</b></li><li><span>Alanyaspor</span><b>36%</b></li></ol></div></div></section>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-panel{border:1px solid #3b313d;border-radius:14px;padding:32px 32px 24px;max-width:860px;background:radial-gradient(120% 90% at 50% -30%,rgba(211,49,123,.22),rgba(211,49,123,0) 60%),linear-gradient(180deg,#231b25,#1b151c);}.ds-panel h1{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:3.25rem;line-height:1;text-transform:uppercase;margin:0 0 12px;}.ds-panel p{color:#c1bbc3;font-size:16px;line-height:1.6;margin:0 0 20px;max-width:68ch;}.ds-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px 40px;}.ds-board h2{font-family:'Big Shoulders Display',sans-serif;font-weight:700;font-size:1.125rem;letter-spacing:.12em;text-transform:uppercase;color:#f47faa;margin:0;padding-bottom:6px;border-bottom:1px solid #3b313d;}.ds-board ol{list-style:none;margin:0;padding:0;}.ds-board li{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid #2e2630;}.ds-board span{font-weight:600;}.ds-board b{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:1.625rem;line-height:1;font-variant-numeric:tabular-nums;}.ds-board li:first-child b{font-size:2.5rem;}.ds-board li:hover span{color:#f47faa;}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Empty states and notices.",
+      "html": "<section class=\"ds-note\"><div class=\"ds-note-title\">No fixtures listed yet</div><p>Upcoming Süper Lig fixtures usually appear a few days before the next matchweek, together with their odds.</p></section>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-note{border:1px solid #3b313d;border-radius:14px;padding:32px;max-width:720px;background:linear-gradient(180deg,#231b25,#1b151c);}.ds-note-title{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:1.875rem;line-height:1.05;text-transform:uppercase;margin-bottom:12px;}.ds-note p{margin:0;color:#c1bbc3;font-size:16px;line-height:1.6;}"
+    },
+    {
+      "name": "Metric tile",
+      "kind": "custom",
+      "refersTo": "metric-tile",
+      "description": "Scoreboard number with an uppercase flare label.",
+      "html": "<div class=\"ds-metrics\"><div><span>Title</span><b>12%</b></div><div><span>Top 4</span><b>93%</b></div><div><span>Relegation</span><b><i>&lt;</i>1%</b></div><div><span>Expected points</span><b>70</b></div></div>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-metrics{display:flex;flex-wrap:wrap;gap:24px;}.ds-metrics div{width:140px;display:flex;flex-direction:column;gap:4px;}.ds-metrics span{color:#f47faa;text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;font-weight:600;}.ds-metrics b{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:2.5rem;line-height:1;font-variant-numeric:tabular-nums;}.ds-metrics i{font-style:normal;font-family:'Source Sans',sans-serif;font-weight:600;}"
+    },
+    {
+      "name": "Section heading",
+      "kind": "custom",
+      "refersTo": "headline",
+      "description": "Uppercase terrace-signage section heading.",
+      "html": "<h2 class=\"ds-h2\">Projected table</h2>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-h2{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:1.875rem;line-height:1.05;text-transform:uppercase;letter-spacing:.01em;margin:0;}"
+    },
+    {
+      "name": "Page menu",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Top bar of pages: open page in chalk with a flare underline.",
+      "html": "<nav class=\"ds-nav\"><a aria-current=\"page\" href=\"#\">Season forecast</a><a href=\"#\">Next matchweek</a><a href=\"#\">Match predictor</a><a href=\"#\">Club ratings</a><a href=\"#\">Model accuracy</a><a href=\"#\">About</a></nav>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-nav{display:flex;gap:4px;background:#1b151c;border-bottom:1px solid #3b313d;padding:10px 16px 0;}.ds-nav a{display:flex;align-items:center;min-height:40px;padding:0 12px;color:#c1bbc3;text-decoration:none;font-size:14px;}.ds-nav a:hover{color:#f0efec;background:rgba(240,239,236,.06);}.ds-nav a:focus-visible{outline:2px solid #f47faa;outline-offset:2px;}.ds-nav a[aria-current=page]{color:#f0efec;font-weight:600;box-shadow:inset 0 -3px 0 #d3317b;}"
+    },
+    {
+      "name": "Select box",
+      "kind": "input",
+      "refersTo": "select",
+      "description": "Club or season picker.",
+      "html": "<button class=\"ds-select\">Beşiktaş<svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M6 9l6 6 6-6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/></svg></button>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-select{display:flex;justify-content:space-between;align-items:center;width:320px;background:#231b25;color:#f0efec;border:1px solid #3b313d;border-radius:8px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer;}.ds-select:hover{border-color:#5a4c5d;}.ds-select:focus-visible{outline:none;border-color:#d3317b;}.ds-select:active{border-color:#d3317b;}"
+    },
+    {
+      "name": "Club tags",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "Selected clubs in the title race multiselect.",
+      "html": "<div class=\"ds-tags\"><button>Galatasaray ×</button><button>Beşiktaş ×</button><button>Trabzonspor ×</button></div>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-tags{display:flex;gap:6px;}.ds-tags button{background:#d3317b;color:#fff;border:none;border-radius:8px;padding:4px 8px;font:inherit;font-size:14px;cursor:pointer;}.ds-tags button:hover{background:#b8246a;}.ds-tags button:focus-visible{outline:2px solid #f0efec;outline-offset:2px;}.ds-tags button:active{background:#9f1d5b;}"
+    },
+    {
+      "name": "Forecast table",
+      "kind": "card",
+      "refersTo": "data-table",
+      "description": "Chances shaded in Model Blue; <1% dimmed.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Club</th><th>Points</th><th>Title</th><th>Top 4</th><th>Relegation</th></tr></thead><tbody><tr><td>Galatasaray</td><td>38</td><td style=\"background:rgba(57,135,229,.44)\">72%</td><td style=\"background:rgba(57,135,229,.58)\">&gt;99%</td><td class=\"dim\">&lt;1%</td></tr><tr class=\"mine\"><td>Beşiktaş</td><td>32</td><td style=\"background:rgba(57,135,229,.14)\">12%</td><td style=\"background:rgba(57,135,229,.55)\">93%</td><td class=\"dim\">&lt;1%</td></tr><tr><td>Eyüpspor</td><td>4</td><td class=\"dim\">&lt;1%</td><td class=\"dim\">&lt;1%</td><td style=\"background:rgba(57,135,229,.58)\">&gt;99%</td></tr></tbody></table>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-table{border-collapse:separate;border-spacing:0;border:1px solid #3b313d;border-radius:8px;overflow:hidden;background:#120d13;font-size:14px;}.ds-table th{background:#1b151c;font-weight:400;color:#c1bbc3;text-align:left;}.ds-table th,.ds-table td{padding:8px 10px;border-bottom:1px solid #3b313d;}.ds-table td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;}.ds-table .dim{color:rgba(240,239,236,.55);}.ds-table .mine td:first-child{background:rgba(240,239,236,.14);}.ds-table tbody tr:hover td:first-child{color:#f47faa;}"
+    },
+    {
+      "name": "Fixture list",
+      "kind": "card",
+      "refersTo": "data-table",
+      "description": "Next matchweek overview; one block per match on a phone.",
+      "html": "<table class=\"ds-fx\"><thead><tr><th>Date</th><th>Match</th><th class=\"mk\">Market 1 / X / 2</th><th class=\"md\">Model 1 / X / 2</th></tr></thead><tbody><tr><td class=\"dt\">Sat 19 Dec</td><td class=\"m\">Çorum FK – Amedspor</td><td>38% / 28% / 34%</td><td>34% / 22% / 44%</td></tr><tr><td class=\"dt\">Mon 21 Dec</td><td class=\"m\">Fenerbahçe – Trabzonspor</td><td>53% / 23% / 24%</td><td>55% / 20% / 25%</td></tr></tbody></table>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-fx{border-collapse:separate;border-spacing:0;border:1px solid #3b313d;border-radius:8px;overflow:hidden;font-size:14px;font-variant-numeric:tabular-nums;}.ds-fx th{background:#1b151c;color:#c1bbc3;font-weight:400;text-align:left;padding:9px 12px;border-bottom:1px solid #3b313d;}.ds-fx th.mk{color:#d95926;}.ds-fx th.md{color:#3987e5;}.ds-fx td{padding:9px 12px;border-bottom:1px solid #2e2630;white-space:nowrap;}.ds-fx tr:last-child td{border-bottom:0;}.ds-fx .m{font-weight:600;}.ds-fx .dt{color:#c1bbc3;}.ds-fx tbody tr:hover td{background:rgba(240,239,236,.04);}"
+    },
+    {
+      "name": "Fixture card",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "One upcoming match: market and model side by side.",
+      "html": "<article class=\"ds-fix\"><h3>Fenerbahçe – Trabzonspor</h3><p>Monday 21 December</p><div class=\"ds-row\"><span>Fenerbahçe win</span><div><i style=\"width:53%;background:#d95926\">53%</i><i style=\"width:55%;background:#3987e5\">55%</i></div></div><div class=\"ds-row\"><span>Draw</span><div><i style=\"width:23%;background:#d95926\">23%</i><i style=\"width:20%;background:#3987e5\">20%</i></div></div><div class=\"ds-row\"><span>Trabzonspor win</span><div><i style=\"width:24%;background:#d95926\">24%</i><i style=\"width:25%;background:#3987e5\">25%</i></div></div></article>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-fix{width:460px;border:1px solid #3b313d;border-radius:8px;padding:16px;}.ds-fix h3{font-family:'Big Shoulders Display',sans-serif;font-weight:700;font-size:1.5rem;margin:0;}.ds-fix p{color:#969098;font-size:14px;margin:4px 0 12px;}.ds-row{display:grid;grid-template-columns:120px 1fr;align-items:center;margin-bottom:6px;font-size:12px;}.ds-row i{display:block;height:14px;margin:1px 0;font-style:normal;font-size:11px;line-height:14px;text-align:right;padding-right:4px;box-sizing:border-box;min-width:28px;}.ds-fix:hover{border-color:#5a4c5d;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Analyst's Terrace",
+    "overview": "A fan's seat with an analyst's view. Someone who follows the league should get the answer at a glance (who wins the title, who goes down, how Saturday's match is likely to go), and someone who wants to check the work should find the method, the backtest and the bookmaker comparison one step below, in the same room. The app is a night match seen from the stand: a deep plum-black ground under the floodlights, tall condensed lettering like terrace signage and scoreboards, chalk-white type, and one flare of colour that belongs to the app itself.\n\nThe furniture is still stock Streamlit, because fans and analysts both know how its tables, selects and sliders behave. The character comes from four things the theme and a short style block add on top: layered dark surfaces, Big Shoulders Display for headings and big numbers, the Terrace Flare accent for controls and labels, and raised panels that hold each page's main message. Data keeps its own fixed colours: blue is the model, orange is the market. Charts drawn for the app (Plotly) and charts saved as images (matplotlib, `output/`) share one palette, so a forecast image posted elsewhere still looks like the app.\n\nRejected on purpose: the betting-site look (neon greens, odds tickers, \"hot tips\", countdown urgency), club kit colours, a light theme, and ornament that carries no data (icons, illustrations, badges, decorative shapes). Character comes from colour, type, surface layers and hierarchy, not from added objects.",
+    "keyCharacteristics": [
+      "Dark only: layered plum-black surfaces under a floodlight wash.",
+      "Terrace signage: tall condensed uppercase headings, scoreboard numbers.",
+      "One accent of its own, Terrace Flare, for controls and labels; never for data.",
+      "Colour in charts is encoding: blue is the model, orange is the market.",
+      "Each page leads with one raised panel that says the main message.",
+      "Every figure carries a caption saying what it is based on and how fresh it is."
+    ],
+    "rules": [
+      {
+        "name": "The Fixed Meaning Rule",
+        "body": "Model Blue always means the model and Market Orange always means the market; Draw Grey means a draw or a baseline. Never swap them, and never use them for anything else except home win and away win in a single-match chart. Model forecasts shown alone (a club's chances, its finishing positions) are Model Blue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Flare Is Ours Rule",
+        "body": "Terrace Flare and Flare Text are the app's voice: controls, selection and labels. They never encode a club, a forecast or a forecaster, so a reader never mistakes the accent for data.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Club Colours Rule",
+        "body": "No club's kit colours appear in the interface or charts, so no club looks favoured.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Floodlight Rule",
+        "body": "Only a page's lead panel gets the flare wash. Everything else is flat or outlined, so the light marks the main message.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep the app dark: Terrace Night (#120d13) page, Stand (#1b151c) sidebar, Raised (#231b25) inputs, Chalk (#f0efec) text, set in `.streamlit/config.toml`.",
+      "**Do** use Terrace Flare (#d3317b) and Flare Text (#f47faa) for controls, selection and labels only.",
+      "**Do** draw the model in Model Blue (#3987e5) and the market or bookmakers in Market Orange (#d95926) in every chart, in the app and in `output/` images alike.",
+      "**Do** use Draw Grey (#969098) for draws, baselines and reference lines.",
+      "**Do** set headings and big numbers in Big Shoulders Display, uppercase for headings; keep body text, tables and labels in Source Sans.",
+      "**Do** lead each page with one panel that states its main message.",
+      "**Do** format probabilities with the shared `percent()` helper, so tiny and near-certain chances read `<1%` and `>99%`.",
+      "**Do** put a caption under each table or chart saying what it is based on and how current it is.",
+      "**Do** style new Plotly charts through the shared `dark()` helper and image charts through `charts.apply_theme()`."
+    ],
+    "donts": [
+      "**Don't** add a light theme or light-background charts.",
+      "**Don't** use club kit colours anywhere in the interface or charts.",
+      "**Don't** borrow the betting-site look: no neon greens, odds tickers, \"tips\", \"value\" badges or countdown urgency.",
+      "**Don't** add ornament that carries no data: icons, illustrations, badges or decorative shapes. Colour, type, surface layers and hierarchy are the only sources of character.",
+      "**Don't** put the floodlight wash on more than one panel per page.",
+      "**Don't** use Terrace Flare for data, or give Model Blue or Market Orange any new meaning beyond model, market, home win and away win."
+    ]
+  }
+}

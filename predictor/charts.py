@@ -12,14 +12,20 @@ from matplotlib.colors import LinearSegmentedColormap
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "output"
 
 # One dark colour scheme for every chart.
-SURFACE = "#1a1a19"
+SURFACE = "#120d13"
 TEXT = "#f0efec"
-TEXT_SOFT = "#c3c2b7"
-MUTED = "#898781"
-GRID = "#2c2c2a"
+TEXT_SOFT = "#c1bbc3"
+MUTED = "#969098"
+GRID = "#2e2630"
 BLUE = "#3987e5"
 ORANGE = "#d95926"
 AQUA = "#199e70"
+# Extra series colours, for lines that are neither the model nor the market.
+AMBER = "#c98500"
+VIOLET = "#9085e9"
+# The app's own accent (Terrace Flare), for controls and labels, never for data.
+FLARE = "#d3317b"
+FLARE_TEXT = "#f47faa"
 # Probabilities in heatmaps: dark = unlikely, bright = likely.
 HEAT = LinearSegmentedColormap.from_list("heat", [SURFACE, "#104281", BLUE, "#cde2fb"])
 
