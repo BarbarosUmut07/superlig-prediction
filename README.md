@@ -14,7 +14,7 @@ check the model honestly against bookmakers.
   from the real results and from the goals the betting market expected before each match.
 - Predicts any match: win/draw/loss chances, expected goals and the most likely scores.
 - Shows the next matchweek: what the betting market and the model expect, side by side.
-- Gives every club its own page: table position, form, title, top 4 and relegation
+- Gives every club of the current season its own page: table position, form, title, top 4 and relegation
   chances, upcoming fixtures, position over the season, home and away record, match
   statistics (shots, corners, cards, xG), every result and its seasons since 2019/20, the first season
   with every statistic.

@@ -596,8 +596,10 @@ def page_forecast(matches, season):
         if club:
             st.query_params["club"] = club
             club_panel(summary, position_probs, club)
-            st.page_link(PAGE_LINKS["Clubs"], label=f"Everything about {club}",
-                         icon=":material/arrow_forward:", query_params={"club": club})
+            # The Clubs page only has the clubs of the current season.
+            if club in data.season_teams(matches, int(matches["season"].max())):
+                st.page_link(PAGE_LINKS["Clubs"], label=f"Everything about {club}",
+                             icon=":material/arrow_forward:", query_params={"club": club})
         else:
             st.caption("Choose a club to see its chances and where it is likely to finish.")
 
@@ -1210,7 +1212,9 @@ def results_table(rows):
 
 
 def page_club(matches, season):
-    """Everything about one club: table, forecast, form, results and statistics."""
+    """Everything about one club of the current season: table, forecast, form,
+    results and statistics. Earlier seasons are in the club's history."""
+    season = int(matches["season"].max())  # always the current season
     teams = data.season_teams(matches, season)
     saved = st.query_params.get("club")
     club = st.selectbox("Club", teams, index=teams.index(saved) if saved in teams else None,
