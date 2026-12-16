@@ -1136,9 +1136,9 @@ def club_style(primary, secondary):
     other = shown[1] if len(shown) > 1 else glow
     label = next((c for c in (primary, secondary) if contrast(c, "#1b151c") >= 4.5),
                  "#c1bbc3")
-    page = mix("#120d13", glow, 0.06)
-    top = strongest_glow(page, glow, most=0.32)
-    corner = min(strongest_glow(page, other), 0.16)
+    page = mix("#120d13", glow, 0.10)
+    top = strongest_glow(page, glow)
+    corner = min(strongest_glow(page, other), 0.35)
     panel = strongest_glow("#1b151c", glow)
     return f"""<style>
 [data-testid="stMain"], [data-testid="stHeader"] {{ background-color: {page}; }}
