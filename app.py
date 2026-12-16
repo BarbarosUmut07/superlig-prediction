@@ -248,7 +248,7 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
 .board .chance { font-family: "Big Shoulders Display", sans-serif; font-weight: 800;
                  font-size: var(--type-minor-number); line-height: 1;
                  font-variant-numeric: tabular-nums; }
-.board li:first-child .chance { font-size: var(--type-number); }
+.board li.lead .chance { font-size: var(--type-number); }
 /* Fixture list. Market and Model labels carry their fixed colours. */
 .fixtures { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem;
             border: 1px solid #3b313d; border-radius: 8px; overflow: hidden;
@@ -329,11 +329,13 @@ def panel(title, text, lit=False):
             f"<p>{html.escape(text)}</p></section>")
 
 
-def board_column(label, rows):
-    """One column of the scoreboard: a label and clubs with their chance."""
-    items = "".join(f'<li><span class="club">{html.escape(team)}</span>'
+def board_column(label, rows, lead=0):
+    """One column of the scoreboard: a label and rows of a name and a chance.
+    The row at index `lead` is drawn larger."""
+    items = "".join(f'<li{" class=\"lead\"" if number == lead else ""}>'
+                    f'<span class="club">{html.escape(name)}</span>'
                     f'<span class="chance">{html.escape(value)}</span></li>'
-                    for team, value in rows)
+                    for number, (name, value) in enumerate(rows))
     return f"<div><h2>{html.escape(label)}</h2><ol>{items}</ol></div>"
 
 
@@ -602,9 +604,21 @@ def page_next(matches, season):
         st.html(overview(played))
 
 
+def match_message(home, away, probs):
+    """The match predictor's main message, from the home/draw/away chances."""
+    names = [home, None, away]
+    best = int(np.argmax(probs))
+    if best == 1:
+        return "A draw is the likeliest result"
+    if probs[best] >= 0.6:
+        return f"{names[best]} are clear favourites"
+    if probs[best] >= 0.45:
+        return f"{names[best]} are favourites"
+    return "Too close to call"
+
+
 def page_match(matches, season):
     """Pick two clubs and see the prediction."""
-    st.title("Match predictor")
     teams = data.season_teams(matches, season)
     left, right = st.columns(2)
     home = left.selectbox("Home club", teams, index=teams.index("Galatasaray")
@@ -612,27 +626,32 @@ def page_match(matches, season):
     away_options = [team for team in teams if team != home]
     away = right.selectbox("Away club", away_options)
 
-    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
+    last = matches["date"].max().date()
+    model = fit_model(VERSION, last + timedelta(days=1))
     lam, mu = model.expected_goals(home, away)
     probs = model.outcome_probs(home, away)
+    matrix = model.score_matrix(home, away)
 
-    columns = st.columns(5)
-    columns[0].metric(f"{home} win", f"{probs[0]:.0%}")
-    columns[1].metric("Draw", f"{probs[1]:.0%}")
-    columns[2].metric(f"{away} win", f"{probs[2]:.0%}")
-    columns[3].metric(f"{home} expected goals", f"{lam:.2f}")
-    columns[4].metric(f"{away} expected goals", f"{mu:.2f}")
+    result = [(f"{home} win", percent(probs[0])), ("Draw", percent(probs[1])),
+              (f"{away} win", percent(probs[2]))]
+    top = np.argsort(matrix, axis=None)[::-1][:3]
+    scores = [(f"{home} {i}–{j} {away}", percent(matrix[i, j]))
+              for i, j in zip(*np.unravel_index(top, matrix.shape))]
+    basis = (f"The model's view, from results up to {last:%d %B %Y}, with {home} at home. "
+             f"Expected goals: {home} {lam:.2f}, {away} {mu:.2f}. Bookmaker odds are not "
+             "used here; for the coming matchweek, Next matchweek shows them too.")
+    columns = (board_column("Result", result, lead=int(np.argmax(probs)))
+               + board_column("Likeliest scores", scores))
+    st.html(f'<section class="panel lit"><h1>{html.escape(match_message(home, away, probs))}'
+            f'</h1><p>{html.escape(basis)}</p><div class="board">{columns}</div></section>')
 
-    left, right = st.columns(2)
-    bars = go.Figure(go.Bar(x=[f"{home} win", "Draw", f"{away} win"], y=probs,
-                            marker_color=[BLUE, MUTED, ORANGE],
-                            text=[f"{p:.0%}" for p in probs], textposition="outside"))
-    bars.update_yaxes(tickformat=".0%", range=[0, max(probs) + 0.12])
-    left.plotly_chart(dark(bars))
-
-    scores = model.score_matrix(home, away)[:6, :6]
-    right.plotly_chart(heatmap(scores.T[::-1], list(range(6)), list(range(5, -1, -1)),
-                               f"{home} goals", f"{away} goals", 420))
+    st.header("Every score")
+    shown = matrix[:6, :6]
+    st.plotly_chart(heatmap(shown.T[::-1], list(range(6)), list(range(5, -1, -1)),
+                            f"{home} goals", f"{away} goals", 420))
+    st.caption("The chance of each exact score up to 5 goals a side; empty cells are under "
+               "0.5%. The chances come from the expected goals above, with the Dixon-Coles "
+               "correction for low scores.")
 
 
 def page_ratings(matches, season):
