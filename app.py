@@ -15,7 +15,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import predictor
-from predictor import charts, data, evaluate, market, model, simulate, table
+from predictor import charts, clubs, data, evaluate, market, model, simulate, table
 
 CODE_DIR = Path(predictor.__file__).parent
 
@@ -33,7 +33,7 @@ def code_version():
 # call a function that the old module does not have yet. So when the code in
 # predictor/ has changed, reload the modules, each after the ones it imports.
 if getattr(predictor, "loaded_version", None) != code_version():
-    for module in (model, market, table, data, simulate, evaluate, charts):
+    for module in (model, market, table, data, clubs, simulate, evaluate, charts):
         importlib.reload(module)
     predictor.loaded_version = code_version()
 
@@ -57,7 +57,7 @@ st.set_page_config(page_title="Süper Lig Predictor", layout="wide")
 def data_version():
     """Return a fingerprint of the data files and of the model code."""
     digest = hashlib.sha1(code_version().encode())
-    for path in [data.MATCHES_CSV, data.FIXTURES_CSV]:
+    for path in [data.MATCHES_CSV, data.FIXTURES_CSV, data.STATS_CSV]:
         if path.exists():
             digest.update(path.read_bytes())
     return digest.hexdigest()
@@ -73,6 +73,25 @@ def load_matches(version):
 def load_fixtures(version):
     """Load data/fixtures.csv with the goals the betting market expects."""
     return market.add_market_goals(data.load_fixtures())
+
+
+@st.cache_data
+def load_match_stats(version):
+    """Load data/match_stats.csv: shots, corners, cards, half-time scores and xG."""
+    return data.load_match_stats()
+
+
+@st.cache_data
+def club_positions(version, season, club):
+    """The club's league position after each of its matches."""
+    return clubs.positions_by_date(load_matches(version), season, club,
+                                   table.load_deductions(season))
+
+
+@st.cache_data
+def club_history(version, club):
+    """The club's position and record in every season since 2015."""
+    return clubs.season_history(load_matches(version), club)
 
 
 @st.cache_data
@@ -288,6 +307,24 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
   .fixtures td.market::before { color: #d95926; }
   .fixtures td.model::before { color: #3987e5; }
 }
+/* Form: the last five results, oldest first. */
+.panel .form-title {
+  font-family: "Big Shoulders Display", sans-serif; font-weight: 700; font-size: 1.125rem;
+  letter-spacing: 0.12em; text-transform: uppercase; color: #f47faa;
+  margin: 1.5rem 0 0.6rem; padding: 0;
+}
+.panel ol.form { list-style: none; margin: 0; padding: 0; display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 0.5rem; }
+.panel ol.form li { margin: 0; border: 1px solid #3b313d; border-radius: 8px;
+                   padding: 0.5rem 0.6rem;
+           background: rgba(18, 13, 19, 0.45); display: grid; gap: 0.1rem; }
+.form .letter { font-family: "Big Shoulders Display", sans-serif; font-weight: 800;
+                font-size: 1.25rem; line-height: 1; }
+.form .W .letter { color: #5fc8a0; }
+.form .D .letter { color: #c1bbc3; }
+.form .L .letter { color: #e0707f; }
+.form .score { font-weight: 600; font-variant-numeric: tabular-nums; }
+.form .against { color: #c1bbc3; font-size: 0.8125rem; line-height: 1.3; }
 </style>
 """
 
@@ -386,6 +423,11 @@ def club_panel(summary, position_probs, club):
                   help=f"9 times in 10, {club} finish with {row.points_p5:.0f} to "
                        f"{row.points_p95:.0f} points.")
 
+    position_chart(position_probs, club)
+
+
+def position_chart(position_probs, club):
+    """Bar chart of the chance of each final position, relegation places shaded."""
     chances = position_probs.loc[club]
     n = len(chances)
     fig = go.Figure(go.Bar(
@@ -491,6 +533,8 @@ def page_forecast(matches, season):
         if club:
             st.query_params["club"] = club
             club_panel(summary, position_probs, club)
+            st.page_link(PAGE_LINKS["Clubs"], label=f"Everything about {club}",
+                         icon=":material/arrow_forward:", query_params={"club": club})
         else:
             st.caption("Choose a club to see its chances and where it is likely to finish.")
 
@@ -882,8 +926,274 @@ def page_about(matches, season):
         "about how good each club really is.")
 
 
+# --- club page -----------------------------------------------------------------
+
+RESULT_WORDS = {"W": "Win", "D": "Draw", "L": "Defeat"}
+
+
+def ordinal(number):
+    """1 -> '1st', 2 -> '2nd', 11 -> '11th'."""
+    if 10 <= number % 100 <= 20:
+        return f"{number}th"
+    return f"{number}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th') }"
+
+
+def form_strip(rows):
+    """The last five results as small labelled blocks, oldest first."""
+    items = "".join(
+        f'<li class="{row.result}" title="{html.escape(RESULT_WORDS[row.result])}">'
+        f'<span class="letter">{row.result}</span>'
+        f'<span class="score">{row.scored}–{row.conceded}</span>'
+        f'<span class="against">{"v" if row.venue == "Home" else "at"} '
+        f'{html.escape(row.opponent)}</span></li>'
+        for row in rows.tail(5).itertuples())
+    return f'<ol class="form">{items}</ol>'
+
+
+def club_fixtures(matches, club):
+    """Upcoming listed fixtures of the club and their table with the market's and the
+    model's chances, or None if none are listed."""
+    fixtures = load_fixtures(VERSION)
+    fixtures = fixtures[(fixtures["home"] == club) | (fixtures["away"] == club)]
+    if fixtures.empty:
+        return None
+    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
+    comparison = market.compare_fixtures(model, fixtures)
+    comparison = comparison[~data.awaiting_result(comparison)]
+    if comparison.empty:
+        return None
+
+    def chances(row, who):
+        values = [getattr(row, f"{who}_{s}") for s in ("h", "d", "a")]
+        if any(pd.isna(v) for v in values):
+            return "No odds yet"
+        return " / ".join(percent(v) for v in values)
+
+    def likely(row):
+        who = "model" if pd.isna(row.market_h) else "market"
+        outcomes = [(f"{row.home} win", getattr(row, f"{who}_h")),
+                    ("Draw", getattr(row, f"{who}_d")),
+                    (f"{row.away} win", getattr(row, f"{who}_a"))]
+        name, chance = max(outcomes, key=lambda outcome: outcome[1])
+        return f"{name} · {percent(chance)}"
+
+    return comparison, fixture_table([(f"{row.date:%a %d %b}", f"{row.home} – {row.away}",
+                                       likely(row), chances(row, "market"),
+                                       chances(row, "model"))
+                                      for row in comparison.itertuples()])
+
+
+def club_lead(club, season, standing, rows, forecast):
+    """The club page's main panel: where the club stands and where it may finish."""
+    line = standing[standing["team"] == club].iloc[0]
+    position = int(standing.index[standing["team"] == club][0])
+    played = int(line["played"])
+    if played == 0:
+        st.html(f'<section class="panel lit"><h1>{html.escape(club)}</h1><p>No matches '
+                f"played yet in {data.season_label(season)}.</p></section>")
+        return
+    finished = forecast is None
+    verb = "Finished" if finished else "Currently"
+    basis = (f"{verb} {ordinal(position)} of {len(standing)} in the Süper Lig "
+             f"{data.season_label(season)}: {int(line['won'])} wins, {int(line['drawn'])} "
+             f"draws and {int(line['lost'])} defeats in {played} matches, goals "
+             f"{int(line['gf'])}–{int(line['ga'])}.")
+    now = [("Position", ordinal(position)), ("Points", str(int(line["points"]))),
+           ("Goal difference", f"{int(line['gd']):+d}".replace("-", "−"))]
+    columns = board_column("Final table" if finished else "Table now", now)
+    if not finished:
+        row = forecast.set_index("team").loc[club]
+        columns += board_column("Season forecast", [
+            ("Title", percent(row.champion)), ("Top 4", percent(row.top4)),
+            ("Relegation", percent(row.relegation)),
+            ("Expected points", f"{row.exp_points:.0f}")], lead=-1)
+    form = form_strip(rows)
+    st.html(f'<section class="panel lit"><h1>{html.escape(club)}</h1>'
+            f'<p>{html.escape(basis)}</p><div class="board">{columns}</div>'
+            f'<h2 class="form-title">Form</h2>{form}</section>')
+
+
+def position_line(positions, rows, clubs_in_league):
+    """The club's league position after each of its matches."""
+    labels = [f"{row.result} {row.scored}–{row.conceded} "
+              f"{'v' if row.venue == 'Home' else 'at'} {row.opponent}"
+              for row in rows.itertuples()]
+    fig = go.Figure(go.Scatter(
+        x=positions.index, y=positions.to_numpy(), mode="lines+markers", text=labels,
+        line=dict(color=TEXT, width=2), marker=dict(size=7, color=TEXT),
+        hovertemplate="%{x|%d %b}: %{y}<br>%{text}<extra></extra>"))
+    ticks = [1, *range(3, clubs_in_league + 1, 3)]
+    fig.update_yaxes(title="Position", range=[clubs_in_league + 0.5, 0.5], tickvals=ticks,
+                     fixedrange=True)
+    fig.update_xaxes(fixedrange=True)
+    return dark(fig, 320)
+
+
+def results_table(rows):
+    """Every match of the season with its score and, where recorded, xG and shots."""
+    shown = pd.DataFrame({
+        "Date": rows["date"].dt.strftime("%d %b"),
+        "Opponent": rows["opponent"],
+        "H/A": rows["venue"].map({"Home": "H", "Away": "A"}),
+        "Score": [f"{a}–{b}" for a, b in zip(rows["scored"], rows["conceded"])],
+        "Result": rows["result"],
+        "Time": [clubs.turkey_time(day, kickoff)
+                 for day, kickoff in zip(rows["date"], rows["kickoff"])],
+        "xG": [f"{a:.2f}–{b:.2f}" if not pd.isna(a) else ""
+               for a, b in zip(rows["xg_for"], rows["xg_against"])],
+        "Shots": [f"{a:.0f}–{b:.0f}" if not pd.isna(a) else ""
+                  for a, b in zip(rows["shots_for"], rows["shots_against"])],
+    })
+    shown.loc[rows["awarded"].to_numpy(), "Score"] += " (awarded)"
+    for column in ["Time", "xG", "Shots"]:
+        if (shown[column] == "").all():
+            shown = shown.drop(columns=column)
+    shown = shown.iloc[::-1]  # newest first
+
+    def colour(result):
+        return {"W": "color: #5fc8a0", "L": "color: #e0707f"}.get(result, "")
+
+    st.dataframe(shown.style.map(colour, subset=["Result"]), hide_index=True,
+                 width="stretch", height=min(35 * len(shown) + 38, 560),
+                 column_config={"H/A": st.column_config.TextColumn(help="Home or away"),
+                                "Time": st.column_config.TextColumn(
+                                    help="Kick-off, Turkish time"),
+                                "xG": st.column_config.TextColumn(
+                                    help="Expected goals for and against")})
+
+
+def page_club(matches, season):
+    """Everything about one club: table, forecast, form, results and statistics."""
+    teams = data.season_teams(matches, season)
+    saved = st.query_params.get("club")
+    club = st.selectbox("Club", teams, index=teams.index(saved) if saved in teams else None,
+                        placeholder="Choose a club", label_visibility="collapsed")
+    if not club:
+        st.title("Clubs")
+        picked = st.pills("Clubs", teams, label_visibility="collapsed")
+        if picked:
+            st.query_params["club"] = picked
+            st.rerun()
+        st.caption(f"Every club of the Süper Lig {data.season_label(season)}. Choose one "
+                   "to see its results, form, chances and statistics.")
+        return
+    st.query_params["club"] = club
+
+    season_rows = matches[matches["season"] == season]
+    deductions = table.load_deductions(season)
+    standing = table.league_table(season_rows, teams, deductions)
+    stats = load_match_stats(VERSION)
+    rows = clubs.club_matches(matches, season, club, stats)
+    total = len(teams) * (len(teams) - 1)
+    forecast = position_probs = None
+    if 0 < len(season_rows) < total:
+        last_day = season_rows["date"].max().date() + timedelta(days=1)
+        forecast, position_probs = run_forecast(VERSION, season, last_day, APP_SIMS,
+                                                use_odds=True)
+
+    club_lead(club, season, standing, rows, forecast)
+    if rows.empty:
+        return
+
+    upcoming = club_fixtures(matches, club) if forecast is not None else None
+    if upcoming:
+        listed, overview = upcoming
+        st.header("Next match" if len(listed) == 1 else "Next matches")
+        st.html(overview)
+        st.caption("Chances are home win / draw / away win, from bookmaker odds (market) "
+                   "and from the ratings (model).")
+
+    if position_probs is not None:
+        st.header("Where they could finish")
+        position_chart(position_probs, club)
+        st.caption(f"From {APP_SIMS:,} simulations of the rest of the season; the shaded "
+                   "places are relegated.")
+
+    st.header("Position over the season")
+    st.plotly_chart(position_line(club_positions(VERSION, season, club), rows, len(teams)),
+                    config={"displayModeBar": False})
+
+    st.header("Home and away")
+    split = clubs.home_and_away(rows)
+    # Short headings, explained on hover, so the table fits a phone.
+    names = {"played": ("P", "Played"), "won": ("W", "Won"), "drawn": ("D", "Drawn"),
+             "lost": ("L", "Lost"), "scored": ("GF", "Goals for"),
+             "conceded": ("GA", "Goals against"), "points": ("Pts", "Points")}
+    split.columns = [names[column][0] for column in split.columns]
+    st.dataframe(split, width="stretch", column_config={
+        short: st.column_config.NumberColumn(help=long, width=40)
+        for short, long in names.values()})
+
+    profile = clubs.statistics_profile(stats, season, club)
+    if not profile.empty:
+        st.header("Match statistics")
+        shown = profile.rename(columns={"statistic": "Per match", "for": club,
+                                        "against": "Opponents", "league": "League average"})
+        st.dataframe(shown.drop(columns="matches").style.format(
+            "{:.2f}", subset=[club, "Opponents", "League average"]),
+            hide_index=True, width="stretch")
+        note = (f"Averages over the {int(profile['matches'].max())} matches with "
+                "statistics; league average is per club and match. ")
+        if "Expected goals" in set(profile["statistic"]):
+            note += ("Expected goals measure the quality of the chances created, as "
+                     "published by football-data.co.uk. ")
+        st.caption(note + "Source: football-data.co.uk.")
+    halves = clubs.goals_by_half(rows)
+    if halves is not None:
+        st.subheader("Goals by half")
+        halves.columns = ["Scored", "Conceded"]
+        st.dataframe(halves, width="content")
+
+    st.header("Results")
+    results_table(rows)
+
+    ratings = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1)).ratings()
+    if club in set(ratings["team"]):
+        rating = ratings.set_index("team").loc[club]
+        scored, conceded = np.exp(rating["attack"]) - 1, np.exp(rating["defence"]) - 1
+        st.header("Model rating")
+        with st.container(horizontal=True, gap="medium"):
+            st.metric("Scores", f"{scored:+.0%}".replace("-", "−"), width=160,
+                      help="Goals scored compared with an average club")
+            st.metric("Concedes", f"{conceded:+.0%}".replace("-", "−"), width=160,
+                      help="Goals conceded compared with an average club")
+        st.caption("Today's ratings, against an average club on neutral ground. See Club "
+                   "ratings for every club.")
+
+    history = club_history(VERSION, club)
+    if len(history) > 1:
+        st.header("Since 2015")
+        fig = go.Figure(go.Scatter(
+            x=[data.season_label(s) for s in history["season"]], y=history["position"],
+            mode="lines+markers+text", text=[ordinal(p) for p in history["position"]],
+            textposition="top center", cliponaxis=False,
+            line=dict(color=TEXT, width=2), marker=dict(size=8, color=TEXT),
+            hovertemplate="%{x}: %{text}<extra></extra>"))
+        fig.update_yaxes(title="Final position", range=[history["clubs"].max() + 0.5, 0.5],
+                         tickvals=[1, 5, 10, 15, 20], fixedrange=True)
+        fig.update_xaxes(type="category", fixedrange=True)
+        st.plotly_chart(dark(fig, 300), config={"displayModeBar": False})
+        seasons = pd.DataFrame({
+            "Season": [data.season_label(s) + ("" if done else " (so far)")
+                       for s, done in zip(history["season"], history["finished"])],
+            "Position": [f"{ordinal(p)} of {n}" for p, n in zip(history["position"],
+                                                               history["clubs"])],
+            "Played": history["played"], "Won": history["won"], "Drawn": history["drawn"],
+            "Lost": history["lost"],
+            "Goals": [f"{a}–{b}" for a, b in zip(history["scored"], history["conceded"])],
+            "Points": history["points"]}).iloc[::-1]
+        st.dataframe(seasons, hide_index=True, width="stretch",
+                     height=35 * (len(seasons) + 1) + 3)
+        st.caption("Seasons in our data, which starts in 2015/16. Missing seasons were "
+                   "played outside the Süper Lig.")
+
+
+# Filled in main(): the page objects, so a page can link to another one.
+PAGE_LINKS = {}
+
 PAGES = {
     "Season forecast": page_forecast,
+    "Clubs": page_club,
     "Next matchweek": page_next,
     "Match predictor": page_match,
     "Club ratings": page_ratings,
@@ -906,6 +1216,7 @@ def main():
     pages = [st.Page(lambda draw=draw: draw(matches, season), title=title,
                      url_path=title.lower().replace(" ", "-"), default=number == 0)
              for number, (title, draw) in enumerate(PAGES.items())]
+    PAGE_LINKS.update({page.title: page for page in pages})
     page = st.navigation(pages, position="top")
     st.html(f"<style>{menu_button_style(page.title)}</style>")
     page.run()

@@ -14,6 +14,9 @@ check the model honestly against bookmakers.
   from the real results and from the goals the betting market expected before each match.
 - Predicts any match: win/draw/loss chances, expected goals and the most likely scores.
 - Shows the next matchweek: what the betting market and the model expect, side by side.
+- Gives every club its own page: table position, form, title, top 4 and relegation
+  chances, upcoming fixtures, position over the season, home and away record, match
+  statistics (shots, corners, cards, xG), every result and its seasons since 2015.
 - Simulates the rest of the season 10,000 times: title, top 2, top 4 and relegation
   chances, expected points and the chance of every final position.
 - Travels back in time with `--as-of`: forecast a season from any past date and compare
@@ -233,6 +236,7 @@ predictor/model.py        Dixon-Coles model
 predictor/market.py       expected goals implied by bookmaker odds
 predictor/table.py        league table and Süper Lig tie-break rules
 predictor/simulate.py     Monte Carlo season simulation
+predictor/clubs.py        results, form, records and statistics of one club
 predictor/evaluate.py     walk-forward backtest, scoring rules, calibration
 predictor/charts.py       matplotlib charts for output/
 tests/                    pytest tests
