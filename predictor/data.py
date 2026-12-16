@@ -479,10 +479,21 @@ def load_fixtures(path=FIXTURES_CSV):
     return pd.read_csv(path, parse_dates=["date"], encoding="utf-8")
 
 
+TURKISH_ALPHABET = "abcçdefgğhıijklmnoöprsştuüvyz"
+
+
+def turkish_order(name):
+    """Sort key that puts names in Turkish alphabetical order: Çorum FK after
+    Beşiktaş and before Eyüpspor, not after Trabzonspor."""
+    lower = name.replace("I", "ı").replace("İ", "i").lower()
+    # A space or other sign (find gives -1) comes before every letter.
+    return [TURKISH_ALPHABET.find(letter) for letter in lower]
+
+
 def season_teams(matches, season):
-    """Return the sorted list of clubs that appear in a season."""
+    """Return the clubs that appear in a season, in Turkish alphabetical order."""
     rows = matches[matches["season"] == season]
-    return sorted(set(rows["home"]) | set(rows["away"]))
+    return sorted(set(rows["home"]) | set(rows["away"]), key=turkish_order)
 
 
 def remaining_fixtures(season_matches, teams):

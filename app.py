@@ -588,7 +588,7 @@ def page_forecast(matches, season):
             st.button("Back to today", on_click=lambda: st.session_state.update({key: last_day}))
 
         st.header("Your club")
-        teams = sorted(summary["team"])
+        teams = sorted(summary["team"], key=data.turkish_order)
         saved = st.query_params.get("club")
         club = st.selectbox("Your club", teams,
                             index=teams.index(saved) if saved in teams else None,

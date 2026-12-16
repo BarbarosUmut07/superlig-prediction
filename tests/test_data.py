@@ -166,3 +166,11 @@ def test_update_match_stats_never_deletes_rows(tmp_path, monkeypatch):
     raw.write_text("\n".join([header, rows[0]]), encoding="latin-1")
     assert len(data.update_match_stats([2026], out)) == 2
     assert len(data.load_match_stats(out)) == 2
+
+
+def test_turkish_order_sorts_clubs_in_turkish_alphabetical_order():
+    clubs = ["Trabzonspor", "Çorum FK", "Göztepe", "Gaziantep FK", "Beşiktaş", "Iğdır FK",
+             "İstanbulspor", "Ümraniyespor", "Ankaragücü"]
+    assert sorted(clubs, key=data.turkish_order) == [
+        "Ankaragücü", "Beşiktaş", "Çorum FK", "Gaziantep FK", "Göztepe", "Iğdır FK",
+        "İstanbulspor", "Trabzonspor", "Ümraniyespor"]
