@@ -176,7 +176,9 @@ STYLE = """
 }
 /* Running text keeps a comfortable reading measure on wide screens. */
 [data-testid="stMain"] [data-testid="stMarkdownContainer"] > p,
-[data-testid="stMain"] [data-testid="stMarkdownContainer"] li { max-width: 72ch; text-wrap: pretty; }
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] li { max-width: 64ch; }
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li,
+[data-testid="stCaptionContainer"] { text-wrap: pretty; }
 /* Formulas line up with the text instead of floating in the middle. */
 [data-testid="stMain"] .stMarkdown:has(.katex-display) > div { margin-left: 0; align-self: flex-start; }
 [data-testid="stMetricLabel"] p {
@@ -236,7 +238,7 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
 .panel h1 { font-size: var(--type-hero); line-height: 1; }
 .panel .panel-title { font-size: var(--type-section); line-height: 1.05; }
 .panel p { color: #c1bbc3; font-size: 1rem; line-height: 1.6; margin: 0 0 1.25rem;
-           max-width: 68ch; text-wrap: pretty; }
+           max-width: 64ch; text-wrap: pretty; }
 .panel p:last-child { margin-bottom: 0; }
 .panel strong, .panel em { color: #f0efec; }
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

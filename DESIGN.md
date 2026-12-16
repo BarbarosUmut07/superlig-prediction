@@ -175,7 +175,7 @@ Four steps, largest first: the main message, the big numbers, section headings, 
 - **Title** (700, 18–24px): fixture names on match cards.
 - **Board label** (700, 1.125rem, 0.12em tracking, uppercase, Flare Text): the scoreboard column labels.
 - **Metric label** (Source Sans 600, 0.8rem, 0.08em tracking, uppercase, Flare Text): labels above metric values.
-- **Body** (400, 16px, 1.6): explanatory paragraphs, in Chalk Soft inside panels, at most 68 characters a line there and 72 elsewhere on the page.
+- **Body** (400, 16px, 1.6): explanatory paragraphs, in Chalk Soft inside panels, at most 64ch (about 75 characters) a line.
 - **Label** (400, 14px, 1.6): widget labels, table cells, captions and the sidebar footnote; captions render in a muted tone.
 
 Image charts use 10px base text, 12px bold for the value written on a bar.
