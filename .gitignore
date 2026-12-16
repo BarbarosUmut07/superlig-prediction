@@ -222,3 +222,6 @@ __marimo__/
 # Project
 data/raw/
 .streamlit/secrets.toml
+
+# Local Claude Code settings
+.claude/settings.local.json
