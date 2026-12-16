@@ -148,6 +148,11 @@ champion as a 66% favourite.
 - Upcoming fixtures with their odds: the
   [football-data.co.uk fixtures file](https://www.football-data.co.uk/matches.php),
   saved as `data/fixtures.csv`.
+- Match statistics from the same season files, saved as `data/match_stats.csv`:
+  half-time score (all seasons), shots, shots on target, corners, fouls, yellow and red
+  cards (from 2017/18), kick-off time (from 2019/20, UK time as published) and expected
+  goals (from 2026/27). Statistics a file does not have stay empty; the model does not
+  use them.
 - Fallback for results only: [openfootball/football.json](https://github.com/openfootball/football.json).
   It was not needed for any season so far.
 
@@ -162,7 +167,8 @@ runs every hour (GitHub skips or delays many scheduled runs, so it asks for far 
 it needs; a run without new data commits nothing):
 
 1. `python predict.py update` downloads the current season again, adds the new results
-   to `data/matches.csv`, saves the upcoming fixtures to `data/fixtures.csv` and redoes
+   to `data/matches.csv` and their statistics to `data/match_stats.csv`, saves the
+   upcoming fixtures to `data/fixtures.csv` and redoes
    the season forecast in `output/`.
 2. The tests run.
 3. If any file changed, the workflow commits it. Streamlit Community Cloud notices the
@@ -230,9 +236,10 @@ predictor/simulate.py     Monte Carlo season simulation
 predictor/evaluate.py     walk-forward backtest, scoring rules, calibration
 predictor/charts.py       matplotlib charts for output/
 tests/                    pytest tests
-.github/workflows/        daily update and keep-awake visits on GitHub Actions
+.github/workflows/        hourly update and keep-awake visits on GitHub Actions
 data/matches.csv          processed results
 data/fixtures.csv         upcoming fixtures with odds
+data/match_stats.csv      shots, corners, cards, half-time scores and xG per match
 output/                   charts and CSVs
 ```
 

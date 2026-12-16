@@ -82,6 +82,8 @@ def cmd_update(args):
     print(f"\n{added} new matches, {len(matches)} in total, last one on "
           f"{matches['date'].max():%Y-%m-%d}")
     print_new_results(old, matches)
+    stats = data.update_match_stats(sorted({int(matches["season"].max()), data.current_season()}))
+    print(f"Saved statistics of {len(stats)} matches to {data.STATS_CSV}")
 
     print("\nUpcoming fixtures:")
     fixtures = data.update_fixtures(matches)
