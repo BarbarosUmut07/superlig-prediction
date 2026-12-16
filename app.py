@@ -388,6 +388,23 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
 .form .L .letter { color: #e0707f; }
 .form .score { font-weight: 600; font-variant-numeric: tabular-nums; }
 .form .against { color: #c1bbc3; font-size: 0.8125rem; line-height: 1.3; }
+@media (max-width: 640px) {
+  .panel ol.form { grid-template-columns: 1fr; gap: 0; }
+  .panel ol.form li { display: flex; align-items: baseline; gap: 0.75rem; border: 0;
+                      border-bottom: 1px solid #2e2630; border-radius: 0;
+                      background: transparent; padding: 0.4rem 0; }
+  .form .letter { width: 1.1rem; }
+  .form .score { min-width: 2.5rem; }
+  .form .against { font-size: 0.875rem; }
+}
+/* The list of clubs: big, clear buttons, easy to tap. */
+[data-testid="stMain"] [data-testid="stButtonGroup"] button {
+  min-height: 44px; padding: 0 1.1rem; font-weight: 600;
+  background: #231b25; border-color: #3b313d;
+}
+[data-testid="stMain"] [data-testid="stButtonGroup"] button:hover {
+  border-color: #d3317b; color: #f0efec;
+}
 </style>
 """
 
@@ -489,22 +506,38 @@ def club_panel(summary, position_probs, club):
     position_chart(position_probs, club)
 
 
+def reachable_places(chances, fewest=6):
+    """First and last final position with a chance of 0.5% or more, widened to at
+    least `fewest` places so a near-certain finish still shows its neighbours."""
+    possible = [place for place, p in chances.items() if p >= 0.005]
+    first, last = min(possible), max(possible)
+    while last - first < fewest - 1 and (first > 1 or last < len(chances)):
+        first, last = max(1, first - 1), min(len(chances), last + 1)
+    return first, last
+
+
 def position_chart(position_probs, club):
-    """Bar chart of the chance of each final position, relegation places shaded."""
+    """Bar chart of the chance of each final position the club can still reach,
+    relegation places shaded. Leaving out the places it cannot reach keeps the
+    bars wide enough for their labels on a phone."""
     chances = position_probs.loc[club]
     n = len(chances)
+    first, last = reachable_places(chances)
+    shown = chances.loc[first:last]
     fig = go.Figure(go.Bar(
-        x=list(chances.index), y=chances.to_numpy(), marker_color=BLUE,
-        text=[percent(p) if p >= 0.01 else "" for p in chances], textposition="outside",
+        x=list(shown.index), y=shown.to_numpy(), marker_color=BLUE,
+        text=[percent(p) if p >= 0.01 else "" for p in shown], textposition="outside",
         textfont=dict(size=11), cliponaxis=False,
         hovertemplate="Position %{x}: %{y:.1%}<extra></extra>"))
-    fig.add_vrect(x0=n - RELEGATION + 0.5, x1=n + 0.5, fillcolor=TEXT, opacity=0.06,
-                  line_width=0, annotation_text="Relegation", annotation_position="top",
-                  annotation_font_color=TEXT_SOFT)
-    fig.update_xaxes(title="Final position", dtick=1, range=[0.5, n + 0.5], fixedrange=True)
+    if last > n - RELEGATION:
+        fig.add_vrect(x0=n - RELEGATION + 0.5, x1=n + 0.5, fillcolor=TEXT, opacity=0.06,
+                      line_width=0)
+    fig.update_xaxes(title=f"Final position (the bottom {RELEGATION} are relegated)",
+                     dtick=1, range=[first - 0.5, last + 0.5], fixedrange=True)
     fig.update_yaxes(visible=False, range=[0, chances.max() * 1.25], fixedrange=True)
-    fig.update_layout(uniformtext=dict(mode="show", minsize=11))
-    st.plotly_chart(dark(fig, 260), config={"displayModeBar": False})
+    fig.update_layout(uniformtext=dict(mode="show", minsize=11),
+                      margin=dict(l=10, r=10, t=24, b=10))
+    st.plotly_chart(dark(fig, 240), config={"displayModeBar": False})
 
 
 def forecast_table(summary, club):
@@ -998,6 +1031,11 @@ def ordinal(number):
     return f"{number}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th') }"
 
 
+def count(number, word, plural=None):
+    """3, 'win' -> '3 wins'; 1, 'win' -> '1 win'."""
+    return f"{number} {word if number == 1 else plural or word + 's'}"
+
+
 def form_strip(rows):
     """The last five results as small labelled blocks, oldest first."""
     items = "".join(
@@ -1098,9 +1136,9 @@ def club_style(primary, secondary):
     other = shown[1] if len(shown) > 1 else glow
     label = next((c for c in (primary, secondary) if contrast(c, "#1b151c") >= 4.5),
                  "#c1bbc3")
-    page = mix("#120d13", glow, 0.10)
-    top = strongest_glow(page, glow)
-    corner = min(strongest_glow(page, other), 0.35)
+    page = mix("#120d13", glow, 0.06)
+    top = strongest_glow(page, glow, most=0.32)
+    corner = min(strongest_glow(page, other), 0.16)
     panel = strongest_glow("#1b151c", glow)
     return f"""<style>
 [data-testid="stMain"], [data-testid="stHeader"] {{ background-color: {page}; }}
@@ -1130,8 +1168,10 @@ def club_style(primary, secondary):
 
 
 
-def club_lead(club, season, standing, rows, forecast):
-    """The club page's main panel: where the club stands and where it may finish."""
+def club_lead(club, season, standing, rows, forecast, rating):
+    """The club page's main panel: where the club stands, where it may finish and
+    how the model rates it (`rating` is (scored, conceded) against an average
+    club, or None)."""
     line = standing[standing["team"] == club].iloc[0]
     position = int(standing.index[standing["team"] == club][0])
     played = int(line["played"])
@@ -1143,8 +1183,9 @@ def club_lead(club, season, standing, rows, forecast):
     finished = forecast is None
     verb = "Finished" if finished else "Currently"
     basis = (f"{verb} {ordinal(position)} of {len(standing)} in the Süper Lig "
-             f"{data.season_label(season)}: {int(line['won'])} wins, {int(line['drawn'])} "
-             f"draws and {int(line['lost'])} defeats in {played} matches, goals "
+             f"{data.season_label(season)}: {count(int(line['won']), 'win')}, "
+             f"{count(int(line['drawn']), 'draw')} and {count(int(line['lost']), 'defeat')} "
+             f"in {count(played, 'match', 'matches')}, goals "
              f"{int(line['gf'])}–{int(line['ga'])}.")
     now = [("Position", ordinal(position)), ("Points", str(int(line["points"]))),
            ("Goal difference", f"{int(line['gd']):+d}".replace("-", "−"))]
@@ -1155,6 +1196,12 @@ def club_lead(club, season, standing, rows, forecast):
             ("Title", percent(row.champion)), ("Top 4", percent(row.top4)),
             ("Relegation", percent(row.relegation)),
             ("Expected points", f"{row.exp_points:.0f}")], lead=-1)
+    if rating is not None:
+        scored, conceded = (f"{value:+.0%}".replace("-", "−") if round(value, 2) else "0%"
+                            for value in rating)
+        columns += board_column("Model rating", [("Scores vs an average club", scored),
+                                                 ("Concedes vs an average club", conceded)],
+                                lead=-1)
     form = form_strip(rows)
     st.html(f'<section class="panel lit club"><div class="stripe"></div>'
             f"<h1>{html.escape(club)}</h1>"
@@ -1171,44 +1218,166 @@ def position_line(positions, rows, clubs_in_league):
         x=positions.index, y=positions.to_numpy(), mode="lines+markers", text=labels,
         line=dict(color=TEXT, width=2), marker=dict(size=7, color=TEXT),
         hovertemplate="%{x|%d %b}: %{y}<br>%{text}<extra></extra>"))
-    ticks = [1, *range(3, clubs_in_league + 1, 3)]
+    ticks = [1, *range(6, clubs_in_league + 1, 6)]
     fig.update_yaxes(title="Position", range=[clubs_in_league + 0.5, 0.5], tickvals=ticks,
                      fixedrange=True)
     fig.update_xaxes(fixedrange=True)
-    return dark(fig, 320)
+    fig.update_layout(margin=dict(l=10, r=10, t=16, b=10))
+    return dark(fig, 260)
+
+
+def history_chart(history):
+    """The club's final position in each season since FIRST_SHOWN. Each label sits
+    on the side of its point away from the line."""
+    places = history["position"].tolist()
+    sides = []
+    for number, place in enumerate(places):
+        neighbours = places[max(number - 1, 0):number] + places[number + 1:number + 2]
+        # A lower number is higher up: a point above its neighbours is labelled above.
+        sides.append("top center" if place <= min(neighbours, default=place)
+                     else "bottom center")
+    fig = go.Figure(go.Scatter(
+        x=[data.season_label(s)[2:] for s in history["season"]], y=places,
+        mode="lines+markers+text", text=[ordinal(p) for p in places],
+        textposition=sides, cliponaxis=False,
+        line=dict(color=TEXT, width=2), marker=dict(size=8, color=TEXT),
+        customdata=[data.season_label(s) for s in history["season"]],
+        hovertemplate="%{customdata}: %{text}<extra></extra>"))
+    fig.update_yaxes(title="Final position", range=[history["clubs"].max() + 1.5, -0.5],
+                     tickvals=[1, 5, 10, 15, 20], zeroline=False, fixedrange=True)
+    fig.update_xaxes(type="category", tickangle=0, fixedrange=True)
+    fig.update_layout(margin=dict(l=10, r=10, t=16, b=10))
+    return dark(fig, 260)
+
+
+def seasons_table(history):
+    """One row per season: final position, record, goals and points, newest first."""
+    shown = pd.DataFrame({
+        "Season": [data.season_label(s) for s in history["season"]],
+        "Position": [f"{ordinal(p)} of {n}" for p, n in zip(history["position"],
+                                                           history["clubs"])],
+        "W–D–L": [f"{w}–{d}–{lost}" for w, d, lost in zip(history["won"], history["drawn"],
+                                                          history["lost"])],
+        "Goals": [f"{a}–{b}" for a, b in zip(history["scored"], history["conceded"])],
+        "Pts": history["points"]}).iloc[::-1]
+    st.dataframe(shown, hide_index=True, width="stretch",
+                 height=35 * (len(shown) + 1) + 3, column_config={
+                     "Season": st.column_config.TextColumn(width=64),
+                     "Position": st.column_config.TextColumn(width=80),
+                     "W–D–L": st.column_config.TextColumn(
+                         help="Won, drawn and lost", width=72),
+                     "Goals": st.column_config.TextColumn(
+                         help="Goals for and against", width=56),
+                     "Pts": st.column_config.NumberColumn(help="Points", width=40)})
 
 
 def results_table(rows):
-    """Every match of the season with its score and, where recorded, xG and shots."""
+    """Every match of the season, newest first: opponent, result and score, and
+    where recorded xG and shots. Short columns so the table fits a phone."""
     shown = pd.DataFrame({
-        "Date": rows["date"].dt.strftime("%d %b"),
-        "Opponent": rows["opponent"],
-        "H/A": rows["venue"].map({"Home": "H", "Away": "A"}),
-        "Score": [f"{a}–{b}" for a, b in zip(rows["scored"], rows["conceded"])],
-        "Result": rows["result"],
-        "Time": [clubs.turkey_time(day, kickoff)
-                 for day, kickoff in zip(rows["date"], rows["kickoff"])],
-        "xG": [f"{a:.2f}–{b:.2f}" if not pd.isna(a) else ""
+        "Date": [f"{day.day} {day:%b}" for day in rows["date"]],
+        "Opponent": [f"{'v' if venue == 'Home' else 'at'} {opponent}"
+                     for venue, opponent in zip(rows["venue"], rows["opponent"])],
+        "Result": [f"{result} {a}–{b}" for result, a, b in
+                   zip(rows["result"], rows["scored"], rows["conceded"])],
+        "xG": [f"{a:.1f}–{b:.1f}" if not pd.isna(a) else ""
                for a, b in zip(rows["xg_for"], rows["xg_against"])],
         "Shots": [f"{a:.0f}–{b:.0f}" if not pd.isna(a) else ""
                   for a, b in zip(rows["shots_for"], rows["shots_against"])],
     })
-    shown.loc[rows["awarded"].to_numpy(), "Score"] += " (awarded)"
-    for column in ["Time", "xG", "Shots"]:
+    shown.loc[rows["awarded"].to_numpy(), "Result"] += " (awarded)"
+    for column in ["xG", "Shots"]:
         if (shown[column] == "").all():
             shown = shown.drop(columns=column)
     shown = shown.iloc[::-1]  # newest first
 
     def colour(result):
-        return {"W": "color: #5fc8a0", "L": "color: #e0707f"}.get(result, "")
+        return {"W": "color: #5fc8a0", "L": "color: #e0707f"}.get(result[0], "")
 
     st.dataframe(shown.style.map(colour, subset=["Result"]), hide_index=True,
                  width="stretch", height=min(35 * len(shown) + 38, 560),
-                 column_config={"H/A": st.column_config.TextColumn(help="Home or away"),
-                                "Time": st.column_config.TextColumn(
-                                    help="Kick-off, Turkish time"),
-                                "xG": st.column_config.TextColumn(
-                                    help="Expected goals for and against")})
+                 column_config={
+                     "Date": st.column_config.TextColumn(width=52),
+                     "Opponent": st.column_config.TextColumn(
+                         help="v: at home, at: away", width=112),
+                     "Result": st.column_config.TextColumn(width=60),
+                     "xG": st.column_config.TextColumn(
+                         help="Expected goals for and against", width=64),
+                     "Shots": st.column_config.TextColumn(
+                         help="Shots for and against", width=52)})
+
+
+def record_tables(rows):
+    """Home, away and total record beside the goals scored and conceded per half."""
+    split = clubs.home_and_away(rows)
+    # Short headings, explained on hover, so the table fits a phone.
+    names = {"played": ("P", "Played"), "won": ("W", "Won"), "drawn": ("D", "Drawn"),
+             "lost": ("L", "Lost"), "scored": ("GF", "Goals for"),
+             "conceded": ("GA", "Goals against"), "points": ("Pts", "Points")}
+    split.columns = [names[column][0] for column in split.columns]
+    halves = clubs.goals_by_half(rows)
+    record = st.columns([5, 2], gap="medium") if halves is not None else [st.container()]
+    record[0].dataframe(split, width="stretch", column_config={
+        short: st.column_config.NumberColumn(help=long, width=40)
+        for short, long in names.values()})
+    if halves is not None:
+        halves.columns = ["Scored", "Conceded"]
+        record[1].dataframe(halves, width="stretch")
+        record[1].caption("Goals scored and conceded in each half.")
+
+
+def statistics_table(stats, season, club):
+    """The club's match statistics per match, against its opponents and the league."""
+    profile = clubs.statistics_profile(stats, season, club)
+    if profile.empty:
+        return
+    st.header("Match statistics")
+    shown = profile.rename(columns={"statistic": "Per match", "for": "For",
+                                    "against": "Against", "league": "League"})
+    numbers = ["For", "Against", "League"]
+    st.dataframe(shown.drop(columns="matches").style.format("{:.1f}", subset=numbers),
+                 hide_index=True, width="stretch", column_config={
+                     "Per match": st.column_config.TextColumn(width=120),
+                     "For": st.column_config.NumberColumn(help=f"{club} per match", width=64),
+                     "Against": st.column_config.NumberColumn(
+                         help="Their opponents per match", width=64),
+                     "League": st.column_config.NumberColumn(
+                         help="League average per club and match", width=64)})
+    note = (f"Averages over the {int(profile['matches'].max())} matches with statistics: "
+            f"for {club}, against them, and the league average per club. ")
+    if "Expected goals" in set(profile["statistic"]):
+        note += "Expected goals measure the quality of the chances created. "
+    st.caption(note + "Source: football-data.co.uk.")
+
+
+def open_club():
+    """Open the club picked from the list, and clear the pick for next time."""
+    st.query_params["club"] = st.session_state["club_pick"]
+    st.session_state["club_pick"] = None
+
+
+def close_club():
+    """Go back from a club to the list of clubs."""
+    st.query_params.pop("club", None)
+
+
+def club_list(teams, season):
+    """The Clubs page without a club: a lead panel and every club as a button."""
+    st.html(f'<section class="panel lit"><h1>Clubs</h1><p>Every club of the Süper Lig '
+            f"{data.season_label(season)}: where it stands, its form, its chances and "
+            "every result. Pick one.</p></section>")
+    st.pills("Clubs", teams, key="club_pick", on_change=open_club,
+             label_visibility="collapsed")
+
+
+def model_rating(matches, club):
+    """Goals scored and conceded by the club against an average club, from
+    today's ratings, or None if the club has no rating yet."""
+    ratings = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1)).ratings()
+    if club not in set(ratings["team"]):
+        return None
+    rating = ratings.set_index("team").loc[club]
+    return np.exp(rating["attack"]) - 1, np.exp(rating["defence"]) - 1
 
 
 def page_club(matches, season):
@@ -1217,17 +1386,13 @@ def page_club(matches, season):
     season = int(matches["season"].max())  # always the current season
     teams = data.season_teams(matches, season)
     saved = st.query_params.get("club")
-    club = st.selectbox("Club", teams, index=teams.index(saved) if saved in teams else None,
-                        placeholder="Choose a club", label_visibility="collapsed")
-    if not club:
-        st.title("Clubs")
-        picked = st.pills("Clubs", teams, label_visibility="collapsed")
-        if picked:
-            st.query_params["club"] = picked
-            st.rerun()
-        st.caption(f"Every club of the Süper Lig {data.season_label(season)}. Choose one "
-                   "to see its results, form, chances and statistics.")
+    if saved not in teams:
+        club_list(teams, season)
         return
+    with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
+        st.button("All clubs", type="tertiary", on_click=close_club)
+        club = st.selectbox("Club", teams, index=teams.index(saved),
+                            label_visibility="collapsed", width=220)
     st.query_params["club"] = club
     colours = load_club_colours(VERSION)
     if club in colours:
@@ -1245,7 +1410,7 @@ def page_club(matches, season):
         forecast, position_probs = run_forecast(VERSION, season, last_day, APP_SIMS,
                                                 use_odds=True)
 
-    club_lead(club, season, standing, rows, forecast)
+    club_lead(club, season, standing, rows, forecast, model_rating(matches, club))
     if rows.empty:
         return
 
@@ -1260,86 +1425,33 @@ def page_club(matches, season):
     if position_probs is not None:
         st.header("Where they could finish")
         position_chart(position_probs, club)
-        st.caption(f"From {APP_SIMS:,} simulations of the rest of the season; the shaded "
-                   "places are relegated.")
+        st.caption(f"From {APP_SIMS:,} simulations of the rest of the season; places "
+                   "with less than a 0.5% chance are left out.")
 
     st.header("Position over the season")
     st.plotly_chart(position_line(club_positions(VERSION, season, club), rows, len(teams)),
                     config={"displayModeBar": False})
-
-    st.header("Home and away")
-    split = clubs.home_and_away(rows)
-    # Short headings, explained on hover, so the table fits a phone.
-    names = {"played": ("P", "Played"), "won": ("W", "Won"), "drawn": ("D", "Drawn"),
-             "lost": ("L", "Lost"), "scored": ("GF", "Goals for"),
-             "conceded": ("GA", "Goals against"), "points": ("Pts", "Points")}
-    split.columns = [names[column][0] for column in split.columns]
-    st.dataframe(split, width="stretch", column_config={
-        short: st.column_config.NumberColumn(help=long, width=40)
-        for short, long in names.values()})
-
-    profile = clubs.statistics_profile(stats, season, club)
-    if not profile.empty:
-        st.header("Match statistics")
-        shown = profile.rename(columns={"statistic": "Per match", "for": club,
-                                        "against": "Opponents", "league": "League average"})
-        st.dataframe(shown.drop(columns="matches").style.format(
-            "{:.2f}", subset=[club, "Opponents", "League average"]),
-            hide_index=True, width="stretch")
-        note = (f"Averages over the {int(profile['matches'].max())} matches with "
-                "statistics; league average is per club and match. ")
-        if "Expected goals" in set(profile["statistic"]):
-            note += ("Expected goals measure the quality of the chances created, as "
-                     "published by football-data.co.uk. ")
-        st.caption(note + "Source: football-data.co.uk.")
-    halves = clubs.goals_by_half(rows)
-    if halves is not None:
-        st.subheader("Goals by half")
-        halves.columns = ["Scored", "Conceded"]
-        st.dataframe(halves, width="content")
+    st.caption("League position after each match. Tap or hover a point for the result.")
 
     st.header("Results")
     results_table(rows)
 
-    ratings = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1)).ratings()
-    if club in set(ratings["team"]):
-        rating = ratings.set_index("team").loc[club]
-        scored, conceded = np.exp(rating["attack"]) - 1, np.exp(rating["defence"]) - 1
-        st.header("Model rating")
-        with st.container(horizontal=True, gap="medium"):
-            st.metric("Scores", f"{scored:+.0%}".replace("-", "−"), width=160,
-                      help="Goals scored compared with an average club")
-            st.metric("Concedes", f"{conceded:+.0%}".replace("-", "−"), width=160,
-                      help="Goals conceded compared with an average club")
-        st.caption("Today's ratings, against an average club on neutral ground. See Club "
-                   "ratings for every club.")
+    st.header("Home and away")
+    record_tables(rows)
+
+    statistics_table(stats, season, club)
 
     history = club_history(VERSION, club)
     if len(history) > 1:
         st.header(f"Since {data.season_label(FIRST_SHOWN)}")
-        fig = go.Figure(go.Scatter(
-            x=[data.season_label(s) for s in history["season"]], y=history["position"],
-            mode="lines+markers+text", text=[ordinal(p) for p in history["position"]],
-            textposition="top center", cliponaxis=False,
-            line=dict(color=TEXT, width=2), marker=dict(size=8, color=TEXT),
-            hovertemplate="%{x}: %{text}<extra></extra>"))
-        fig.update_yaxes(title="Final position", range=[history["clubs"].max() + 0.5, 0.5],
-                         tickvals=[1, 5, 10, 15, 20], fixedrange=True)
-        fig.update_xaxes(type="category", fixedrange=True)
-        st.plotly_chart(dark(fig, 300), config={"displayModeBar": False})
-        seasons = pd.DataFrame({
-            "Season": [data.season_label(s) + ("" if done else " (so far)")
-                       for s, done in zip(history["season"], history["finished"])],
-            "Position": [f"{ordinal(p)} of {n}" for p, n in zip(history["position"],
-                                                               history["clubs"])],
-            "Played": history["played"], "Won": history["won"], "Drawn": history["drawn"],
-            "Lost": history["lost"],
-            "Goals": [f"{a}–{b}" for a, b in zip(history["scored"], history["conceded"])],
-            "Points": history["points"]}).iloc[::-1]
-        st.dataframe(seasons, hide_index=True, width="stretch",
-                     height=35 * (len(seasons) + 1) + 3)
-        st.caption(f"Seasons since {data.season_label(FIRST_SHOWN)}, the first with every "
-                   "statistic. Missing seasons were played outside the Süper Lig.")
+        st.plotly_chart(history_chart(history), config={"displayModeBar": False})
+        current = "" if history["finished"].iloc[-1] else (
+            f" {data.season_label(season)} is the table so far.")
+        with st.expander("Every season"):
+            seasons_table(history)
+        st.caption(f"Final positions since {data.season_label(FIRST_SHOWN)}, the first "
+                   f"season with every statistic.{current} Missing seasons were played "
+                   "outside the Süper Lig.")
 
 
 # Filled in main(): the page objects, so a page can link to another one.
