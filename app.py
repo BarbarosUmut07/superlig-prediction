@@ -261,6 +261,7 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
 .fixtures tbody tr:last-child td { border-bottom: 0; }
 .fixtures td.match { font-weight: 600; white-space: normal; }
 .fixtures td.date { color: #c1bbc3; }
+.fixtures td.likely { font-weight: 600; }
 @media (max-width: 640px) {
   .fixtures thead { position: absolute; width: 1px; height: 1px; overflow: hidden;
                     clip: rect(0 0 0 0); }
@@ -270,11 +271,13 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
   .fixtures td { display: block; padding: 0; border: 0; }
   .fixtures td.match { grid-column: 1 / -1; grid-row: 1; }
   .fixtures td.date { grid-column: 1 / -1; grid-row: 2; }
+  .fixtures td.likely { grid-column: 1 / -1; grid-row: 3; margin-bottom: 0.6rem; }
   .fixtures td.date { font-size: 0.8125rem; margin: 0.1rem 0 0.5rem; }
-  .fixtures td.market::before, .fixtures td.model::before {
+  .fixtures td.likely::before, .fixtures td.market::before, .fixtures td.model::before {
     content: attr(data-label); display: block; font-size: 0.75rem; font-weight: 600;
     letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.15rem;
   }
+  .fixtures td.likely::before { color: #f47faa; }
   .fixtures td.market::before { color: #d95926; }
   .fixtures td.model::before { color: #3987e5; }
 }
@@ -295,17 +298,28 @@ def menu_button_style(title):
 
 
 def fixture_table(rows):
-    """Fixtures with market and model chances: a table on wide screens, and on a
-    phone one short block per match, so nothing runs off the side."""
+    """Fixtures with the most likely result and the market and model chances: a
+    table on wide screens, and on a phone one short block per match, so nothing
+    runs off the side."""
     body = "".join(
         f'<tr><td class="date">{html.escape(date)}</td>'
         f'<td class="match">{html.escape(match)}</td>'
-        f'<td class="market" data-label="Market 1 / X / 2">{html.escape(market)}</td>'
-        f'<td class="model" data-label="Model 1 / X / 2">{html.escape(model)}</td></tr>'
-        for date, match, market, model in rows)
+        f'<td class="likely" data-label="Most likely">{html.escape(likely)}</td>'
+        f'<td class="market" data-label="Market">{html.escape(market)}</td>'
+        f'<td class="model" data-label="Model">{html.escape(model)}</td></tr>'
+        for date, match, likely, market, model in rows)
     return ('<table class="fixtures"><thead><tr><th>Date</th><th>Match</th>'
-            '<th class="market">Market 1 / X / 2</th><th class="model">Model 1 / X / 2</th>'
+            '<th>Most likely</th><th class="market">Market</th><th class="model">Model</th>'
             f"</tr></thead><tbody>{body}</tbody></table>")
+
+
+def day_span(first, last):
+    """'19–21 December' for the days a set of fixtures is played on."""
+    if first == last:
+        return f"{first:%A} {first.day} {first:%B}"
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first.day}–{last.day} {last:%B}"
+    return f"{first.day} {first:%B} – {last.day} {last:%B}"
 
 
 def panel(title, text, lit=False):
@@ -513,11 +527,23 @@ def page_next(matches, season):
     upcoming, played = comparison[~awaiting], comparison[awaiting]
 
     def chances(row, who):
-        return " / ".join(percent(getattr(row, f"{who}_{s}")) for s in ("h", "d", "a"))
+        values = [getattr(row, f"{who}_{s}") for s in ("h", "d", "a")]
+        if any(pd.isna(v) for v in values):
+            return "No odds yet"
+        return " / ".join(percent(v) for v in values)
+
+    def likely(row):
+        # The market is the better forecast, so use it where there are odds.
+        who = "model" if pd.isna(row.market_h) else "market"
+        outcomes = [(f"{row.home} win", getattr(row, f"{who}_h")),
+                    ("Draw", getattr(row, f"{who}_d")),
+                    (f"{row.away} win", getattr(row, f"{who}_a"))]
+        name, chance = max(outcomes, key=lambda outcome: outcome[1])
+        return f"{name} · {percent(chance)}"
 
     def overview(rows):
         return fixture_table([(f"{row.date:%a %d %b}", f"{row.home} – {row.away}",
-                               chances(row, "market"), chances(row, "model"))
+                               likely(row), chances(row, "market"), chances(row, "model"))
                               for row in rows.itertuples()])
 
     if upcoming.empty:
@@ -525,26 +551,35 @@ def page_next(matches, season):
         panel("All listed fixtures are played",
               "The next matchweek usually appears a few days before it starts.")
     else:
+        count = len(upcoming)
+        days = day_span(upcoming["date"].min(), upcoming["date"].max())
+        message = f"{count} match{'es' if count > 1 else ''}, {days}"
         st.html(
-            '<section class="panel lit"><h1>Next matchweek</h1><p>For matches that already '
-            "have odds, the <strong>betting market</strong> is the best forecast there is: in "
-            "every season tested it beat the model (see <em>Model accuracy</em>), because it "
-            "knows this week's injuries and line-ups. The <strong>model</strong> column shows "
-            "what our ratings alone would say; a big difference means the market knows "
-            "something recent that the ratings have not caught up with yet.</p></section>")
+            f'<section class="panel lit"><h1>{html.escape(message)}</h1><p>The '
+            "<strong>betting market</strong> knows this week's injuries and line-ups, so "
+            "where there are odds it is the better forecast: it beat the model in every "
+            "season tested (see <em>Model accuracy</em>). The <strong>model</strong> shows "
+            "what the ratings alone would say.</p></section>")
         st.html(overview(upcoming))
+        st.caption("Chances are home win / draw / away win. Most likely uses the market's "
+                   "chances where there are odds, the model's otherwise. A big gap between "
+                   "the two usually means the market knows something recent that the "
+                   "ratings have not caught up with yet.")
 
+        st.header("Match by match")
         # Two cards per row, so on a phone, where columns stack, they stay in date order.
         for number, row in enumerate(upcoming.itertuples()):
             if number % 2 == 0:
                 columns = st.columns(2)
             box = columns[number % 2].container(border=True)
             box.subheader(f"{row.home} – {row.away}", anchor=False)
-            box.caption(f"{row.date:%A %d %B}")
+            box.caption(f"{row.date:%A} {row.date.day} {row.date:%B}")
             labels = [f"{row.home} win", "Draw", f"{row.away} win"]
             fig = go.Figure()
             for who, name, colour in (("market", "Market", ORANGE), ("model", "Model", BLUE)):
                 values = [getattr(row, f"{who}_{s}") for s in ("h", "d", "a")]
+                if any(pd.isna(v) for v in values):
+                    continue
                 fig.add_bar(y=labels, x=values, name=name, orientation="h",
                             marker_color=colour, text=[percent(v) for v in values],
                             textposition="outside")
@@ -552,8 +587,10 @@ def page_next(matches, season):
             fig.update_yaxes(autorange="reversed")
             fig.update_layout(barmode="group", legend=dict(orientation="h", y=1.2, x=0))
             box.plotly_chart(dark(fig, 230), key=f"next_{number}")
-            box.caption(f"Expected goals: market {row.market_xg_h:.2f} – {row.market_xg_a:.2f}, "
-                        f"model {row.model_xg_h:.2f} – {row.model_xg_a:.2f}")
+            goals = f"model {row.model_xg_h:.2f} – {row.model_xg_a:.2f}"
+            if not pd.isna(row.market_xg_h):
+                goals = f"market {row.market_xg_h:.2f} – {row.market_xg_a:.2f}, " + goals
+            box.caption(f"Expected goals: {goals}")
 
     if not played.empty:
         st.header("Played, result not in yet")
