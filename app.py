@@ -745,64 +745,82 @@ def page_ratings(matches, season):
                f"as away from home. Low-score correction (rho): {model.rho:.3f}.")
 
 
+def accuracy_message(order):
+    """The model accuracy page's main message, from the forecasters ranked best first."""
+    ours, book = "Our model", "Bookmakers"
+    if order[0] == ours:
+        return "Our model beat the bookmakers"
+    if order[0] == book and order[1] == ours:
+        return "Second only to the bookmakers"
+    return f"{order[0]} scored best"
+
+
 def page_accuracy(matches, season):
     """Backtest results and calibration."""
-    st.title("Model accuracy")
     # A season is finished when all n * (n - 1) matches are in the data.
     finished = []
     for s in sorted(matches["season"].unique()):
         n = len(data.season_teams(matches, s))
         if s >= 2018 and (matches["season"] == s).sum() == n * (n - 1):
             finished.append(int(s))
-    chosen = st.selectbox("Season to test", finished[::-1], format_func=data.season_label)
+    chosen = st.selectbox("Season tested", finished[::-1], format_func=data.season_label)
     predictions = run_backtest(VERSION, chosen)
+    # "Results + market" is the model this app uses: call it that.
+    names = {"Results + market": "Our model"}
     scores = evaluate.score_table(predictions)
+    scores["forecaster"] = scores["forecaster"].replace(names)
+    by_rps = scores.sort_values("rps")
+    by_accuracy = scores.sort_values("accuracy", ascending=False)
 
-    st.markdown(
-        f"Every one of the {len(predictions)} matches of {data.season_label(chosen)} was "
-        "predicted by models that had only seen **earlier** matches: one that learns from "
-        "results only, and the one this app uses, which learns from results and from the "
-        "goals the betting market expected. Both are compared with a naive baseline (the "
-        "league's usual home/draw/away frequencies) and with the bookmaker odds of the match "
-        "itself. The main score is the **ranked probability score**: lower is better, "
-        "and it rewards probabilities that are close to what happened.")
-    left, right = st.columns(2)
-    colours = {"Baseline": MUTED, "Results only": AQUA, "Results + market": BLUE,
+    basis = (f"All {len(predictions)} matches of {data.season_label(chosen)}, each predicted "
+             "with only the matches played before it. Our model learns from results and "
+             "from the goals the betting market expected. The score rewards chances that "
+             "are close to what happened: lower is better.")
+    columns = (board_column("Score (lower is better)",
+                            [(row.forecaster, f"{row.rps:.3f}") for row in by_rps.itertuples()])
+               + board_column("Right result picked",
+                              [(row.forecaster, f"{row.accuracy:.0%}")
+                               for row in by_accuracy.itertuples()]))
+    message = accuracy_message(list(by_rps["forecaster"]))
+    st.html(f'<section class="panel lit"><h1>{html.escape(message)}</h1>'
+            f'<p>{html.escape(basis)}</p><div class="board">{columns}</div></section>')
+    st.caption("The score is the ranked probability score (RPS). Baseline: the league's "
+               "usual home/draw/away frequencies. Bookmakers: the odds of the match itself, "
+               "which only exist a few days ahead.")
+
+    st.header("Calibration")
+    colours = {"Baseline": MUTED, "Results only": AQUA, "Our model": BLUE,
                "Bookmakers": ORANGE}
-    bars = go.Figure(go.Bar(x=scores["forecaster"], y=scores["rps"],
-                            marker_color=[colours[name] for name in scores["forecaster"]],
-                            text=scores["rps"].map("{:.4f}".format), textposition="outside"))
-    bars.update_layout(title="Ranked probability score (lower is better)")
-    bars.update_yaxes(range=[0, scores["rps"].max() * 1.2])
-    left.plotly_chart(dark(bars))
-
     curve = go.Figure()
     curve.add_scatter(x=[0, 1], y=[0, 1], mode="lines", name="Perfect",
                       line=dict(color=MUTED, dash="dash", width=1))
     for key in ("results", "model", "book"):
         bins = evaluate.calibration(predictions, key)
         bins = bins[bins["count"] >= 10]
-        name = evaluate.FORECASTERS[key]
+        name = names.get(evaluate.FORECASTERS[key], evaluate.FORECASTERS[key])
         curve.add_scatter(x=bins["predicted"], y=bins["observed"], name=name,
                           mode="lines+markers", line=dict(color=colours[name]))
-    curve.update_layout(title="Calibration", legend=dict(x=0.02, y=0.98))
-    curve.update_xaxes(title="Predicted probability", tickformat=".0%", range=[0, 1])
+    curve.update_layout(legend=dict(x=0.02, y=0.98))
+    curve.update_xaxes(title="Predicted chance", tickformat=".0%", range=[0, 1])
     curve.update_yaxes(title="How often it happened", tickformat=".0%", range=[0, 1])
-    right.plotly_chart(dark(curve))
+    st.plotly_chart(dark(curve))
+    st.caption("Points on the dashed line mean that results given, say, a 30% chance really "
+               "happened about 30% of the time.")
 
+    st.header("All scores")
     shown = scores.rename(columns={"forecaster": "Forecaster", "rps": "RPS",
                                    "log_loss": "Log loss", "brier": "Brier",
-                                   "accuracy": "Accuracy"}).set_index("Forecaster")
+                                   "accuracy": "Accuracy"})
     st.dataframe(shown.style.format({"RPS": "{:.4f}", "Log loss": "{:.4f}",
-                                     "Brier": "{:.4f}", "Accuracy": "{:.1%}"}))
+                                     "Brier": "{:.4f}", "Accuracy": "{:.1%}"}),
+                 hide_index=True)
+    st.caption("For every score but accuracy, lower is better.")
     st.markdown(
         "**How to read this.** Learning from market goals makes the model better than "
         "learning from results only, in every season since 2018/19. The bookmakers' own odds "
         "for a match are still a little better, because they also know that week's injuries "
         "and line-ups; but odds only exist for the next few days, while the model can "
-        "predict every match until the end of the season. On the calibration "
-        "chart, points on the dashed line mean that events given, say, a 30% chance really "
-        "happened about 30% of the time.")
+        "predict every match until the end of the season.")
 
 
 def page_about(matches, season):
