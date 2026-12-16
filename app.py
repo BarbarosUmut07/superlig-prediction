@@ -1356,15 +1356,32 @@ PAGES = {
 }
 
 
+def choose_season(seasons, locked):
+    """Draw the season choice in the sidebar and return the chosen season.
+
+    When `locked` (on the Clubs page, which always shows the current season)
+    the choice shows the current season and cannot be changed; the season
+    chosen before comes back on the other pages."""
+    if locked:
+        st.sidebar.selectbox("Season", seasons[:1], format_func=data.season_label,
+                             disabled=True, help="The Clubs page always shows the "
+                             "current season. Earlier seasons are in each club's history.")
+        return seasons[0]
+    # Streamlit forgets a choice whose widget is not drawn, so keep a copy.
+    if "season_choice" not in st.session_state:
+        st.session_state["season_choice"] = st.session_state.get("season", seasons[0])
+    season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label,
+                                      key="season_choice"))
+    st.session_state["season"] = season
+    return season
+
+
 def main():
     """Draw the sidebar and the chosen page."""
     st.html(STYLE)
     matches = load_matches(VERSION)
-    seasons = sorted((s for s in matches["season"].unique() if s >= FIRST_SHOWN), reverse=True)
-    st.sidebar.title("Süper Lig Predictor")
-    season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label))
-    st.sidebar.caption(f"Results up to {matches['date'].max():%d %B %Y}. "
-                       "New results are added automatically every hour.")
+    seasons = sorted((int(s) for s in matches["season"].unique() if s >= FIRST_SHOWN),
+                     reverse=True)
     # Pages in a bar at the top. On a phone Streamlit folds the bar into the
     # sidebar, so the sidebar button then names the open page.
     pages = [st.Page(lambda draw=draw: draw(matches, season), title=title,
@@ -1372,10 +1389,14 @@ def main():
              for number, (title, draw) in enumerate(PAGES.items())]
     PAGE_LINKS.update({page.title: page for page in pages})
     page = st.navigation(pages, position="top")
+    st.sidebar.title("Süper Lig Predictor")
+    # The pages read `season` when they run, after it is chosen here.
+    season = choose_season(seasons, locked=page.title == "Clubs")
+    st.sidebar.caption(f"Results up to {matches['date'].max():%d %B %Y}. "
+                       "New results are added automatically every hour.")
     st.html(f"<style>{menu_button_style(page.title)}</style>")
     page.run()
     # After the page is drawn, so the first visitor does not wait for it.
     start_warm_up(VERSION)
-
 
 main()
