@@ -6,6 +6,8 @@ Run with:  streamlit run app.py
 import hashlib
 import html
 import importlib
+import logging
+import threading
 from datetime import timedelta
 from pathlib import Path
 
@@ -105,13 +107,13 @@ def club_history(version, club):
     return history[history["season"] >= FIRST_SHOWN].reset_index(drop=True)
 
 
-@st.cache_data
+@st.cache_data(show_spinner="Fitting the model…")
 def fit_model(version, as_of):
     """Fit the model on all matches before `as_of` (a date)."""
     return DixonColes().fit(load_matches(version), as_of)
 
 
-@st.cache_data
+@st.cache_data(show_spinner="Simulating the rest of the season…")
 def run_forecast(version, season, as_of, n_sims, use_odds=False):
     """Simulate the rest of `season` as seen on `as_of`.
 
@@ -131,7 +133,7 @@ def run_forecast(version, season, as_of, n_sims, use_odds=False):
                                     fixtures=fixtures)
 
 
-@st.cache_data
+@st.cache_data(show_spinner="Following the title race through the season…")
 def title_history(version, season, last_day):
     """Title chance of every club every two weeks from the start of the season."""
     # Start the day after the first match, so the model always has something to learn from.
@@ -145,10 +147,60 @@ def title_history(version, season, last_day):
     return pd.DataFrame(rows).T
 
 
-@st.cache_data
+@st.cache_data(show_spinner="Testing the model on every match of the season…")
 def run_backtest(version, season):
     """Walk-forward backtest of one season."""
     return evaluate.walk_forward(load_matches(version), season)
+
+
+def finished_seasons(matches):
+    """Seasons from 2018/19 on with all n * (n - 1) matches in the data."""
+    finished = []
+    for s in sorted(matches["season"].unique()):
+        n = len(data.season_teams(matches, s))
+        if s >= 2018 and (matches["season"] == s).sum() == n * (n - 1):
+            finished.append(int(s))
+    return finished
+
+
+def warm_up(version):
+    """Compute in advance what every page shows, so the first visitor to a page
+    finds it ready instead of waiting. The newest season comes first, because
+    most visitors look at it; then the earlier seasons."""
+    matches = load_matches(version)
+    shown = sorted((int(s) for s in matches["season"].unique() if s >= FIRST_SHOWN),
+                   reverse=True)
+    finished = finished_seasons(matches)
+    newest = shown[0]
+    for club in data.season_teams(matches, newest):
+        club_positions(version, newest, club)
+        club_history(version, club)
+    for season in shown:
+        # New results make this work out of date: the next visitor starts it again.
+        if data_version() != version:
+            return
+        last_day = matches.loc[matches["season"] == season, "date"].max().date()
+        last_day += timedelta(days=1)
+        run_forecast(version, season, last_day, APP_SIMS, use_odds=True)
+        title_history(version, season, last_day)
+        if season == newest:
+            run_backtest(version, finished[-1])
+    for season in reversed(finished):
+        if data_version() != version:
+            return
+        run_backtest(version, season)
+
+
+@st.cache_resource(show_spinner=False)
+def start_warm_up(version):
+    """Start warm_up in the background, once for each version of the data."""
+    # Outside a page run Streamlit warns that the thread has no page to draw
+    # on; warm_up draws nothing, so keep those warnings out of the log.
+    logging.getLogger("streamlit.runtime.scriptrunner_utils.script_run_context") \
+        .addFilter(lambda record: record.threadName != "warm-up")
+    thread = threading.Thread(target=warm_up, args=(version,), name="warm-up", daemon=True)
+    thread.start()
+    return thread
 
 
 # Computed again on every page view, which only costs reading a few files.
@@ -819,12 +871,7 @@ def accuracy_message(order):
 
 def page_accuracy(matches, season):
     """Backtest results and calibration."""
-    # A season is finished when all n * (n - 1) matches are in the data.
-    finished = []
-    for s in sorted(matches["season"].unique()):
-        n = len(data.season_teams(matches, s))
-        if s >= 2018 and (matches["season"] == s).sum() == n * (n - 1):
-            finished.append(int(s))
+    finished = finished_seasons(matches)
     chosen = st.selectbox("Season tested", finished[::-1], format_func=data.season_label)
     predictions = run_backtest(VERSION, chosen)
     # "Results + market" is the model this app uses: call it that.
@@ -1323,6 +1370,8 @@ def main():
     page = st.navigation(pages, position="top")
     st.html(f"<style>{menu_button_style(page.title)}</style>")
     page.run()
+    # After the page is drawn, so the first visitor does not wait for it.
+    start_warm_up(VERSION)
 
 
 main()

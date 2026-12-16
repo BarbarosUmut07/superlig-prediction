@@ -180,7 +180,9 @@ it needs; a run without new data commits nothing):
 
 A download can never delete results: if the new file has fewer matches than we already
 have, the old data is kept. The app's cached results are keyed on a fingerprint of the
-data files, so it never shows a forecast made from older data. The workflow can also be
+data files, so it never shows a forecast made from older data. When the app first sees
+new data it computes every season's forecast, title race and backtest in the background,
+so switching pages and seasons stays fast. The workflow can also be
 started by hand from the Actions tab ("Run workflow").
 
 Streamlit Community Cloud puts an app to sleep after 12 hours without visitors. A second
