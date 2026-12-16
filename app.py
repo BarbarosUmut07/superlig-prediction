@@ -6,6 +6,8 @@ Run with:  streamlit run app.py
 import hashlib
 import html
 import importlib
+import logging
+import threading
 from datetime import timedelta
 from pathlib import Path
 
@@ -15,7 +17,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import predictor
-from predictor import charts, data, evaluate, market, model, simulate, table
+from predictor import charts, clubs, data, evaluate, market, model, simulate, table
 
 CODE_DIR = Path(predictor.__file__).parent
 
@@ -33,7 +35,7 @@ def code_version():
 # call a function that the old module does not have yet. So when the code in
 # predictor/ has changed, reload the modules, each after the ones it imports.
 if getattr(predictor, "loaded_version", None) != code_version():
-    for module in (model, market, table, data, simulate, evaluate, charts):
+    for module in (model, market, table, data, clubs, simulate, evaluate, charts):
         importlib.reload(module)
     predictor.loaded_version = code_version()
 
@@ -42,6 +44,9 @@ from predictor.charts import (AMBER, AQUA, BLUE, MUTED, ORANGE, SURFACE, TEXT,  
 from predictor.model import DixonColes  # noqa: E402
 
 APP_SIMS = 5_000      # simulations for the forecast shown in the app
+# The site shows seasons from 2019/20 on: from then the data holds every
+# statistic and kick-off time. The model still learns from every season.
+FIRST_SHOWN = 2019
 HISTORY_SIMS = 2_000  # simulations per date for the title-race line chart
 RELEGATION = 3
 
@@ -57,7 +62,7 @@ st.set_page_config(page_title="Süper Lig Predictor", layout="wide")
 def data_version():
     """Return a fingerprint of the data files and of the model code."""
     digest = hashlib.sha1(code_version().encode())
-    for path in [data.MATCHES_CSV, data.FIXTURES_CSV]:
+    for path in [data.MATCHES_CSV, data.FIXTURES_CSV, data.STATS_CSV, data.COLOURS_CSV]:
         if path.exists():
             digest.update(path.read_bytes())
     return digest.hexdigest()
@@ -76,12 +81,39 @@ def load_fixtures(version):
 
 
 @st.cache_data
+def load_match_stats(version):
+    """Load data/match_stats.csv: shots, corners, cards, half-time scores and xG."""
+    return data.load_match_stats()
+
+
+@st.cache_data
+def load_club_colours(version):
+    """{club: (primary colour, secondary colour)} from data/club_colours.csv."""
+    colours = pd.read_csv(data.COLOURS_CSV, encoding="utf-8")
+    return {row.club: (row.primary, row.secondary) for row in colours.itertuples()}
+
+
+@st.cache_data
+def club_positions(version, season, club):
+    """The club's league position after each of its matches."""
+    return clubs.positions_by_date(load_matches(version), season, club,
+                                   table.load_deductions(season))
+
+
+@st.cache_data
+def club_history(version, club):
+    """The club's position and record in every season the site shows."""
+    history = clubs.season_history(load_matches(version), club)
+    return history[history["season"] >= FIRST_SHOWN].reset_index(drop=True)
+
+
+@st.cache_data(show_spinner="Fitting the model…")
 def fit_model(version, as_of):
     """Fit the model on all matches before `as_of` (a date)."""
     return DixonColes().fit(load_matches(version), as_of)
 
 
-@st.cache_data
+@st.cache_data(show_spinner="Simulating the rest of the season…")
 def run_forecast(version, season, as_of, n_sims, use_odds=False):
     """Simulate the rest of `season` as seen on `as_of`.
 
@@ -101,7 +133,7 @@ def run_forecast(version, season, as_of, n_sims, use_odds=False):
                                     fixtures=fixtures)
 
 
-@st.cache_data
+@st.cache_data(show_spinner="Following the title race through the season…")
 def title_history(version, season, last_day):
     """Title chance of every club every two weeks from the start of the season."""
     # Start the day after the first match, so the model always has something to learn from.
@@ -115,10 +147,60 @@ def title_history(version, season, last_day):
     return pd.DataFrame(rows).T
 
 
-@st.cache_data
+@st.cache_data(show_spinner="Testing the model on every match of the season…")
 def run_backtest(version, season):
     """Walk-forward backtest of one season."""
     return evaluate.walk_forward(load_matches(version), season)
+
+
+def finished_seasons(matches):
+    """Seasons from 2018/19 on with all n * (n - 1) matches in the data."""
+    finished = []
+    for s in sorted(matches["season"].unique()):
+        n = len(data.season_teams(matches, s))
+        if s >= 2018 and (matches["season"] == s).sum() == n * (n - 1):
+            finished.append(int(s))
+    return finished
+
+
+def warm_up(version):
+    """Compute in advance what every page shows, so the first visitor to a page
+    finds it ready instead of waiting. The newest season comes first, because
+    most visitors look at it; then the earlier seasons."""
+    matches = load_matches(version)
+    shown = sorted((int(s) for s in matches["season"].unique() if s >= FIRST_SHOWN),
+                   reverse=True)
+    finished = finished_seasons(matches)
+    newest = shown[0]
+    for club in data.season_teams(matches, newest):
+        club_positions(version, newest, club)
+        club_history(version, club)
+    for season in shown:
+        # New results make this work out of date: the next visitor starts it again.
+        if data_version() != version:
+            return
+        last_day = matches.loc[matches["season"] == season, "date"].max().date()
+        last_day += timedelta(days=1)
+        run_forecast(version, season, last_day, APP_SIMS, use_odds=True)
+        title_history(version, season, last_day)
+        if season == newest:
+            run_backtest(version, finished[-1])
+    for season in reversed(finished):
+        if data_version() != version:
+            return
+        run_backtest(version, season)
+
+
+@st.cache_resource(show_spinner=False)
+def start_warm_up(version):
+    """Start warm_up in the background, once for each version of the data."""
+    # Outside a page run Streamlit warns that the thread has no page to draw
+    # on; warm_up draws nothing, so keep those warnings out of the log.
+    logging.getLogger("streamlit.runtime.scriptrunner_utils.script_run_context") \
+        .addFilter(lambda record: record.threadName != "warm-up")
+    thread = threading.Thread(target=warm_up, args=(version,), name="warm-up", daemon=True)
+    thread.start()
+    return thread
 
 
 # Computed again on every page view, which only costs reading a few files.
@@ -288,6 +370,24 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
   .fixtures td.market::before { color: #d95926; }
   .fixtures td.model::before { color: #3987e5; }
 }
+/* Form: the last five results, oldest first. */
+.panel .form-title {
+  font-family: "Big Shoulders Display", sans-serif; font-weight: 700; font-size: 1.125rem;
+  letter-spacing: 0.12em; text-transform: uppercase; color: #f47faa;
+  margin: 1.5rem 0 0.6rem; padding: 0;
+}
+.panel ol.form { list-style: none; margin: 0; padding: 0; display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 0.5rem; }
+.panel ol.form li { margin: 0; border: 1px solid #3b313d; border-radius: 8px;
+                   padding: 0.5rem 0.6rem;
+           background: rgba(18, 13, 19, 0.45); display: grid; gap: 0.1rem; }
+.form .letter { font-family: "Big Shoulders Display", sans-serif; font-weight: 800;
+                font-size: 1.25rem; line-height: 1; }
+.form .W .letter { color: #5fc8a0; }
+.form .D .letter { color: #c1bbc3; }
+.form .L .letter { color: #e0707f; }
+.form .score { font-weight: 600; font-variant-numeric: tabular-nums; }
+.form .against { color: #c1bbc3; font-size: 0.8125rem; line-height: 1.3; }
 </style>
 """
 
@@ -386,6 +486,11 @@ def club_panel(summary, position_probs, club):
                   help=f"9 times in 10, {club} finish with {row.points_p5:.0f} to "
                        f"{row.points_p95:.0f} points.")
 
+    position_chart(position_probs, club)
+
+
+def position_chart(position_probs, club):
+    """Bar chart of the chance of each final position, relegation places shaded."""
     chances = position_probs.loc[club]
     n = len(chances)
     fig = go.Figure(go.Bar(
@@ -483,7 +588,7 @@ def page_forecast(matches, season):
             st.button("Back to today", on_click=lambda: st.session_state.update({key: last_day}))
 
         st.header("Your club")
-        teams = sorted(summary["team"])
+        teams = sorted(summary["team"], key=data.turkish_order)
         saved = st.query_params.get("club")
         club = st.selectbox("Your club", teams,
                             index=teams.index(saved) if saved in teams else None,
@@ -491,6 +596,10 @@ def page_forecast(matches, season):
         if club:
             st.query_params["club"] = club
             club_panel(summary, position_probs, club)
+            # The Clubs page only has the clubs of the current season.
+            if club in data.season_teams(matches, int(matches["season"].max())):
+                st.page_link(PAGE_LINKS["Clubs"], label=f"Everything about {club}",
+                             icon=":material/arrow_forward:", query_params={"club": club})
         else:
             st.caption("Choose a club to see its chances and where it is likely to finish.")
 
@@ -764,12 +873,7 @@ def accuracy_message(order):
 
 def page_accuracy(matches, season):
     """Backtest results and calibration."""
-    # A season is finished when all n * (n - 1) matches are in the data.
-    finished = []
-    for s in sorted(matches["season"].unique()):
-        n = len(data.season_teams(matches, s))
-        if s >= 2018 and (matches["season"] == s).sum() == n * (n - 1):
-            finished.append(int(s))
+    finished = finished_seasons(matches)
     chosen = st.selectbox("Season tested", finished[::-1], format_func=data.season_label)
     predictions = run_backtest(VERSION, chosen)
     # "Results + market" is the model this app uses: call it that.
@@ -882,8 +986,368 @@ def page_about(matches, season):
         "about how good each club really is.")
 
 
+# --- club page -----------------------------------------------------------------
+
+RESULT_WORDS = {"W": "Win", "D": "Draw", "L": "Defeat"}
+
+
+def ordinal(number):
+    """1 -> '1st', 2 -> '2nd', 11 -> '11th'."""
+    if 10 <= number % 100 <= 20:
+        return f"{number}th"
+    return f"{number}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th') }"
+
+
+def form_strip(rows):
+    """The last five results as small labelled blocks, oldest first."""
+    items = "".join(
+        f'<li class="{row.result}" title="{html.escape(RESULT_WORDS[row.result])}">'
+        f'<span class="letter">{row.result}</span>'
+        f'<span class="score">{row.scored}–{row.conceded}</span>'
+        f'<span class="against">{"v" if row.venue == "Home" else "at"} '
+        f'{html.escape(row.opponent)}</span></li>'
+        for row in rows.tail(5).itertuples())
+    return f'<ol class="form">{items}</ol>'
+
+
+def club_fixtures(matches, club):
+    """Upcoming listed fixtures of the club and their table with the market's and the
+    model's chances, or None if none are listed."""
+    fixtures = load_fixtures(VERSION)
+    fixtures = fixtures[(fixtures["home"] == club) | (fixtures["away"] == club)]
+    if fixtures.empty:
+        return None
+    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
+    comparison = market.compare_fixtures(model, fixtures)
+    comparison = comparison[~data.awaiting_result(comparison)]
+    if comparison.empty:
+        return None
+
+    def chances(row, who):
+        values = [getattr(row, f"{who}_{s}") for s in ("h", "d", "a")]
+        if any(pd.isna(v) for v in values):
+            return "No odds yet"
+        return " / ".join(percent(v) for v in values)
+
+    def likely(row):
+        who = "model" if pd.isna(row.market_h) else "market"
+        outcomes = [(f"{row.home} win", getattr(row, f"{who}_h")),
+                    ("Draw", getattr(row, f"{who}_d")),
+                    (f"{row.away} win", getattr(row, f"{who}_a"))]
+        name, chance = max(outcomes, key=lambda outcome: outcome[1])
+        return f"{name} · {percent(chance)}"
+
+    return comparison, fixture_table([(f"{row.date:%a %d %b}", f"{row.home} – {row.away}",
+                                       likely(row), chances(row, "market"),
+                                       chances(row, "model"))
+                                      for row in comparison.itertuples()])
+
+
+def luminance(colour):
+    """Relative luminance of a '#rrggbb' colour (0 is black, 1 is white), as in WCAG."""
+    channels = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(first, second):
+    """WCAG contrast ratio of two colours, from 1 to 21."""
+    light, dark_ = sorted([luminance(first), luminance(second)], reverse=True)
+    return (light + 0.05) / (dark_ + 0.05)
+
+
+def rgb(colour):
+    """'#d71920' -> '215, 25, 32', for use in rgba()."""
+    return ", ".join(str(int(colour[i:i + 2], 16)) for i in (1, 3, 5))
+
+
+def mix(base, colour, share):
+    """The colour you see when `colour` lies over `base` with the given opacity."""
+    return "#" + "".join(
+        f"{round(int(base[i:i + 2], 16) * (1 - share) + int(colour[i:i + 2], 16) * share):02x}"
+        for i in (1, 3, 5))
+
+
+def strongest_glow(base, colour, most=0.6):
+    """The strongest opacity, up to `most`, at which chalk text stays easy to
+    read (contrast 4.5 or more) on `colour` laid over `base`."""
+    share = most
+    while share > 0.05 and contrast(TEXT, mix(base, colour, share)) < 4.5:
+        share -= 0.05
+    return round(share, 2)
+
+
+def club_style(primary, secondary):
+    """CSS that paints the club page in the club's colours: a tinted page with a
+    strong glow at the top and a second one in the other colour, a lit main
+    panel, a stripe of both colours, and the panel's labels in the club colour
+    when it is readable. Every glow is kept dark enough for chalk text."""
+    def visible(colour):
+        # A dark colour does not show on the dark page: a dark but clear colour
+        # (navy, claret) is lightened, black or dark grey is skipped.
+        if luminance(colour) > 0.03:
+            return colour
+        channels = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+        if max(channels) - min(channels) < 40:
+            return None
+        return "#" + "".join(f"{round(c + (255 - c) * 0.35):02x}" for c in channels)
+
+    shown = [c for c in (visible(primary), visible(secondary)) if c]
+    glow = shown[0] if shown else "#f0efec"
+    # The second glow uses the other club colour, if there is one.
+    other = shown[1] if len(shown) > 1 else glow
+    label = next((c for c in (primary, secondary) if contrast(c, "#1b151c") >= 4.5),
+                 "#c1bbc3")
+    page = mix("#120d13", glow, 0.10)
+    top = strongest_glow(page, glow)
+    corner = min(strongest_glow(page, other), 0.35)
+    panel = strongest_glow("#1b151c", glow)
+    return f"""<style>
+[data-testid="stMain"], [data-testid="stHeader"] {{ background-color: {page}; }}
+[data-testid="stMain"] {{
+  background:
+    radial-gradient(110% 70% at 50% 0%, rgba({rgb(glow)}, {top}), rgba({rgb(glow)}, 0) 72%),
+    radial-gradient(70% 55% at 100% 100%, rgba({rgb(other)}, {corner}),
+                    rgba({rgb(other)}, 0) 72%),
+    radial-gradient(60% 45% at 0% 60%, rgba({rgb(other)}, {corner / 2}),
+                    rgba({rgb(other)}, 0) 72%),
+    {page};
+  background-attachment: fixed;
+}}
+.panel.lit.club {{
+  border-color: rgba({rgb(glow)}, 0.7);
+  box-shadow: 0 0 40px rgba({rgb(glow)}, 0.18);
+  background: radial-gradient(130% 100% at 50% -30%, rgba({rgb(glow)}, {panel}),
+              rgba({rgb(glow)}, 0) 70%), linear-gradient(180deg, #231b25, #1b151c);
+}}
+.panel.club .stripe {{
+  height: 8px; border-radius: 4px; margin: 0 0 1.1rem; max-width: 200px;
+  background: linear-gradient(90deg, {primary} 0 50%, {secondary} 50% 100%);
+  box-shadow: 0 0 0 1px rgba(240, 239, 236, 0.18);
+}}
+.panel.club .board h2, .panel.club .form-title {{ color: {label}; }}
+</style>"""
+
+
+
+def club_lead(club, season, standing, rows, forecast):
+    """The club page's main panel: where the club stands and where it may finish."""
+    line = standing[standing["team"] == club].iloc[0]
+    position = int(standing.index[standing["team"] == club][0])
+    played = int(line["played"])
+    if played == 0:
+        st.html(f'<section class="panel lit club"><div class="stripe"></div>'
+                f"<h1>{html.escape(club)}</h1><p>No matches "
+                f"played yet in {data.season_label(season)}.</p></section>")
+        return
+    finished = forecast is None
+    verb = "Finished" if finished else "Currently"
+    basis = (f"{verb} {ordinal(position)} of {len(standing)} in the Süper Lig "
+             f"{data.season_label(season)}: {int(line['won'])} wins, {int(line['drawn'])} "
+             f"draws and {int(line['lost'])} defeats in {played} matches, goals "
+             f"{int(line['gf'])}–{int(line['ga'])}.")
+    now = [("Position", ordinal(position)), ("Points", str(int(line["points"]))),
+           ("Goal difference", f"{int(line['gd']):+d}".replace("-", "−"))]
+    columns = board_column("Final table" if finished else "Table now", now)
+    if not finished:
+        row = forecast.set_index("team").loc[club]
+        columns += board_column("Season forecast", [
+            ("Title", percent(row.champion)), ("Top 4", percent(row.top4)),
+            ("Relegation", percent(row.relegation)),
+            ("Expected points", f"{row.exp_points:.0f}")], lead=-1)
+    form = form_strip(rows)
+    st.html(f'<section class="panel lit club"><div class="stripe"></div>'
+            f"<h1>{html.escape(club)}</h1>"
+            f'<p>{html.escape(basis)}</p><div class="board">{columns}</div>'
+            f'<h2 class="form-title">Form</h2>{form}</section>')
+
+
+def position_line(positions, rows, clubs_in_league):
+    """The club's league position after each of its matches."""
+    labels = [f"{row.result} {row.scored}–{row.conceded} "
+              f"{'v' if row.venue == 'Home' else 'at'} {row.opponent}"
+              for row in rows.itertuples()]
+    fig = go.Figure(go.Scatter(
+        x=positions.index, y=positions.to_numpy(), mode="lines+markers", text=labels,
+        line=dict(color=TEXT, width=2), marker=dict(size=7, color=TEXT),
+        hovertemplate="%{x|%d %b}: %{y}<br>%{text}<extra></extra>"))
+    ticks = [1, *range(3, clubs_in_league + 1, 3)]
+    fig.update_yaxes(title="Position", range=[clubs_in_league + 0.5, 0.5], tickvals=ticks,
+                     fixedrange=True)
+    fig.update_xaxes(fixedrange=True)
+    return dark(fig, 320)
+
+
+def results_table(rows):
+    """Every match of the season with its score and, where recorded, xG and shots."""
+    shown = pd.DataFrame({
+        "Date": rows["date"].dt.strftime("%d %b"),
+        "Opponent": rows["opponent"],
+        "H/A": rows["venue"].map({"Home": "H", "Away": "A"}),
+        "Score": [f"{a}–{b}" for a, b in zip(rows["scored"], rows["conceded"])],
+        "Result": rows["result"],
+        "Time": [clubs.turkey_time(day, kickoff)
+                 for day, kickoff in zip(rows["date"], rows["kickoff"])],
+        "xG": [f"{a:.2f}–{b:.2f}" if not pd.isna(a) else ""
+               for a, b in zip(rows["xg_for"], rows["xg_against"])],
+        "Shots": [f"{a:.0f}–{b:.0f}" if not pd.isna(a) else ""
+                  for a, b in zip(rows["shots_for"], rows["shots_against"])],
+    })
+    shown.loc[rows["awarded"].to_numpy(), "Score"] += " (awarded)"
+    for column in ["Time", "xG", "Shots"]:
+        if (shown[column] == "").all():
+            shown = shown.drop(columns=column)
+    shown = shown.iloc[::-1]  # newest first
+
+    def colour(result):
+        return {"W": "color: #5fc8a0", "L": "color: #e0707f"}.get(result, "")
+
+    st.dataframe(shown.style.map(colour, subset=["Result"]), hide_index=True,
+                 width="stretch", height=min(35 * len(shown) + 38, 560),
+                 column_config={"H/A": st.column_config.TextColumn(help="Home or away"),
+                                "Time": st.column_config.TextColumn(
+                                    help="Kick-off, Turkish time"),
+                                "xG": st.column_config.TextColumn(
+                                    help="Expected goals for and against")})
+
+
+def page_club(matches, season):
+    """Everything about one club of the current season: table, forecast, form,
+    results and statistics. Earlier seasons are in the club's history."""
+    season = int(matches["season"].max())  # always the current season
+    teams = data.season_teams(matches, season)
+    saved = st.query_params.get("club")
+    club = st.selectbox("Club", teams, index=teams.index(saved) if saved in teams else None,
+                        placeholder="Choose a club", label_visibility="collapsed")
+    if not club:
+        st.title("Clubs")
+        picked = st.pills("Clubs", teams, label_visibility="collapsed")
+        if picked:
+            st.query_params["club"] = picked
+            st.rerun()
+        st.caption(f"Every club of the Süper Lig {data.season_label(season)}. Choose one "
+                   "to see its results, form, chances and statistics.")
+        return
+    st.query_params["club"] = club
+    colours = load_club_colours(VERSION)
+    if club in colours:
+        st.html(club_style(*colours[club]))
+
+    season_rows = matches[matches["season"] == season]
+    deductions = table.load_deductions(season)
+    standing = table.league_table(season_rows, teams, deductions)
+    stats = load_match_stats(VERSION)
+    rows = clubs.club_matches(matches, season, club, stats)
+    total = len(teams) * (len(teams) - 1)
+    forecast = position_probs = None
+    if 0 < len(season_rows) < total:
+        last_day = season_rows["date"].max().date() + timedelta(days=1)
+        forecast, position_probs = run_forecast(VERSION, season, last_day, APP_SIMS,
+                                                use_odds=True)
+
+    club_lead(club, season, standing, rows, forecast)
+    if rows.empty:
+        return
+
+    upcoming = club_fixtures(matches, club) if forecast is not None else None
+    if upcoming:
+        listed, overview = upcoming
+        st.header("Next match" if len(listed) == 1 else "Next matches")
+        st.html(overview)
+        st.caption("Chances are home win / draw / away win, from bookmaker odds (market) "
+                   "and from the ratings (model).")
+
+    if position_probs is not None:
+        st.header("Where they could finish")
+        position_chart(position_probs, club)
+        st.caption(f"From {APP_SIMS:,} simulations of the rest of the season; the shaded "
+                   "places are relegated.")
+
+    st.header("Position over the season")
+    st.plotly_chart(position_line(club_positions(VERSION, season, club), rows, len(teams)),
+                    config={"displayModeBar": False})
+
+    st.header("Home and away")
+    split = clubs.home_and_away(rows)
+    # Short headings, explained on hover, so the table fits a phone.
+    names = {"played": ("P", "Played"), "won": ("W", "Won"), "drawn": ("D", "Drawn"),
+             "lost": ("L", "Lost"), "scored": ("GF", "Goals for"),
+             "conceded": ("GA", "Goals against"), "points": ("Pts", "Points")}
+    split.columns = [names[column][0] for column in split.columns]
+    st.dataframe(split, width="stretch", column_config={
+        short: st.column_config.NumberColumn(help=long, width=40)
+        for short, long in names.values()})
+
+    profile = clubs.statistics_profile(stats, season, club)
+    if not profile.empty:
+        st.header("Match statistics")
+        shown = profile.rename(columns={"statistic": "Per match", "for": club,
+                                        "against": "Opponents", "league": "League average"})
+        st.dataframe(shown.drop(columns="matches").style.format(
+            "{:.2f}", subset=[club, "Opponents", "League average"]),
+            hide_index=True, width="stretch")
+        note = (f"Averages over the {int(profile['matches'].max())} matches with "
+                "statistics; league average is per club and match. ")
+        if "Expected goals" in set(profile["statistic"]):
+            note += ("Expected goals measure the quality of the chances created, as "
+                     "published by football-data.co.uk. ")
+        st.caption(note + "Source: football-data.co.uk.")
+    halves = clubs.goals_by_half(rows)
+    if halves is not None:
+        st.subheader("Goals by half")
+        halves.columns = ["Scored", "Conceded"]
+        st.dataframe(halves, width="content")
+
+    st.header("Results")
+    results_table(rows)
+
+    ratings = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1)).ratings()
+    if club in set(ratings["team"]):
+        rating = ratings.set_index("team").loc[club]
+        scored, conceded = np.exp(rating["attack"]) - 1, np.exp(rating["defence"]) - 1
+        st.header("Model rating")
+        with st.container(horizontal=True, gap="medium"):
+            st.metric("Scores", f"{scored:+.0%}".replace("-", "−"), width=160,
+                      help="Goals scored compared with an average club")
+            st.metric("Concedes", f"{conceded:+.0%}".replace("-", "−"), width=160,
+                      help="Goals conceded compared with an average club")
+        st.caption("Today's ratings, against an average club on neutral ground. See Club "
+                   "ratings for every club.")
+
+    history = club_history(VERSION, club)
+    if len(history) > 1:
+        st.header(f"Since {data.season_label(FIRST_SHOWN)}")
+        fig = go.Figure(go.Scatter(
+            x=[data.season_label(s) for s in history["season"]], y=history["position"],
+            mode="lines+markers+text", text=[ordinal(p) for p in history["position"]],
+            textposition="top center", cliponaxis=False,
+            line=dict(color=TEXT, width=2), marker=dict(size=8, color=TEXT),
+            hovertemplate="%{x}: %{text}<extra></extra>"))
+        fig.update_yaxes(title="Final position", range=[history["clubs"].max() + 0.5, 0.5],
+                         tickvals=[1, 5, 10, 15, 20], fixedrange=True)
+        fig.update_xaxes(type="category", fixedrange=True)
+        st.plotly_chart(dark(fig, 300), config={"displayModeBar": False})
+        seasons = pd.DataFrame({
+            "Season": [data.season_label(s) + ("" if done else " (so far)")
+                       for s, done in zip(history["season"], history["finished"])],
+            "Position": [f"{ordinal(p)} of {n}" for p, n in zip(history["position"],
+                                                               history["clubs"])],
+            "Played": history["played"], "Won": history["won"], "Drawn": history["drawn"],
+            "Lost": history["lost"],
+            "Goals": [f"{a}–{b}" for a, b in zip(history["scored"], history["conceded"])],
+            "Points": history["points"]}).iloc[::-1]
+        st.dataframe(seasons, hide_index=True, width="stretch",
+                     height=35 * (len(seasons) + 1) + 3)
+        st.caption(f"Seasons since {data.season_label(FIRST_SHOWN)}, the first with every "
+                   "statistic. Missing seasons were played outside the Süper Lig.")
+
+
+# Filled in main(): the page objects, so a page can link to another one.
+PAGE_LINKS = {}
+
 PAGES = {
     "Season forecast": page_forecast,
+    "Clubs": page_club,
     "Next matchweek": page_next,
     "Match predictor": page_match,
     "Club ratings": page_ratings,
@@ -892,23 +1356,47 @@ PAGES = {
 }
 
 
+def choose_season(seasons, locked):
+    """Draw the season choice in the sidebar and return the chosen season.
+
+    When `locked` (on the Clubs page, which always shows the current season)
+    the choice shows the current season and cannot be changed; the season
+    chosen before comes back on the other pages."""
+    if locked:
+        st.sidebar.selectbox("Season", seasons[:1], format_func=data.season_label,
+                             disabled=True, help="The Clubs page always shows the "
+                             "current season. Earlier seasons are in each club's history.")
+        return seasons[0]
+    # Streamlit forgets a choice whose widget is not drawn, so keep a copy.
+    if "season_choice" not in st.session_state:
+        st.session_state["season_choice"] = st.session_state.get("season", seasons[0])
+    season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label,
+                                      key="season_choice"))
+    st.session_state["season"] = season
+    return season
+
+
 def main():
     """Draw the sidebar and the chosen page."""
     st.html(STYLE)
     matches = load_matches(VERSION)
-    seasons = sorted(matches["season"].unique(), reverse=True)
-    st.sidebar.title("Süper Lig Predictor")
-    season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label))
-    st.sidebar.caption(f"Results up to {matches['date'].max():%d %B %Y}. "
-                       "New results are added automatically every hour.")
+    seasons = sorted((int(s) for s in matches["season"].unique() if s >= FIRST_SHOWN),
+                     reverse=True)
     # Pages in a bar at the top. On a phone Streamlit folds the bar into the
     # sidebar, so the sidebar button then names the open page.
     pages = [st.Page(lambda draw=draw: draw(matches, season), title=title,
                      url_path=title.lower().replace(" ", "-"), default=number == 0)
              for number, (title, draw) in enumerate(PAGES.items())]
+    PAGE_LINKS.update({page.title: page for page in pages})
     page = st.navigation(pages, position="top")
+    st.sidebar.title("Süper Lig Predictor")
+    # The pages read `season` when they run, after it is chosen here.
+    season = choose_season(seasons, locked=page.title == "Clubs")
+    st.sidebar.caption(f"Results up to {matches['date'].max():%d %B %Y}. "
+                       "New results are added automatically every hour.")
     st.html(f"<style>{menu_button_style(page.title)}</style>")
     page.run()
-
+    # After the page is drawn, so the first visitor does not wait for it.
+    start_warm_up(VERSION)
 
 main()

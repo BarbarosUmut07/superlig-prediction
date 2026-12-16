@@ -19,6 +19,8 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 RAW_DIR = DATA_DIR / "raw"
 MATCHES_CSV = DATA_DIR / "matches.csv"
 FIXTURES_CSV = DATA_DIR / "fixtures.csv"
+STATS_CSV = DATA_DIR / "match_stats.csv"
+COLOURS_CSV = DATA_DIR / "club_colours.csv"
 
 FOOTBALL_DATA_URL = "https://www.football-data.co.uk/mmz4281/{code}/T1.csv"
 # Upcoming matches of many leagues with odds; Süper Lig rows have Div == "T1".
@@ -31,6 +33,24 @@ COLUMNS = ["season", "date", "home", "away", "hg", "ag", "odds_h", "odds_d", "od
            "odds_over", "odds_under", "awarded"]
 FIXTURE_COLUMNS = ["season", "date", "home", "away", "odds_h", "odds_d", "odds_a",
                    "odds_over", "odds_under"]
+
+# Match statistics kept in data/match_stats.csv: our name -> football-data column.
+# Older files lack some of them (shots etc. start in 2017/18, kick-off times in
+# 2019/20, expected goals in 2026/27); those cells stay empty.
+STATS_SOURCE = {
+    "kickoff": "Time",
+    "ht_home": "HTHG", "ht_away": "HTAG",
+    "shots_home": "HS", "shots_away": "AS",
+    "on_target_home": "HST", "on_target_away": "AST",
+    "corners_home": "HC", "corners_away": "AC",
+    "fouls_home": "HF", "fouls_away": "AF",
+    "yellow_home": "HY", "yellow_away": "AY",
+    "red_home": "HR", "red_away": "AR",
+    # Expected goals from shot quality, as published by football-data.co.uk.
+    # Not the same as the market goals the model learns from.
+    "xg_home": "HxG", "xg_away": "AxG",
+}
+STATS_COLUMNS = ["season", "date", "home", "away", *STATS_SOURCE]
 
 # Clubs that withdrew during a season: season -> (clubs, date of withdrawal).
 # Their later matches were never played and were recorded as 3-0 defeats.
@@ -284,7 +304,9 @@ def fetch_all(first=2015, last=None):
     for season in range(first, last + 1):
         print(f"{season_label(season)}:")
         seasons.append(fetch_season(season, is_finished=season < current))
-    return save_matches(pd.concat([s for s in seasons if len(s)], ignore_index=True))
+    matches = save_matches(pd.concat([s for s in seasons if len(s)], ignore_index=True))
+    update_match_stats(range(first, last + 1))
+    return matches
 
 
 def save_matches(matches, path=MATCHES_CSV):
@@ -334,6 +356,59 @@ def update_matches(today=None):
         matches, new = merge_season(matches, fresh, season)
         added += new
     return save_matches(matches), added
+
+
+def parse_match_stats(path, season):
+    """Read the match statistics of one football-data.co.uk CSV (see STATS_SOURCE)."""
+    raw = read_football_data(path)
+    raw = raw.dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"]).reset_index(drop=True)
+    stats = pd.DataFrame({
+        "season": season,
+        "date": pd.to_datetime(raw["Date"], dayfirst=True, format="mixed"),
+        "home": raw["HomeTeam"].map(clean_name),
+        "away": raw["AwayTeam"].map(clean_name),
+    })
+    for name, column in STATS_SOURCE.items():
+        if column not in raw.columns:
+            stats[name] = None
+        elif name == "kickoff":
+            stats[name] = raw[column]
+        else:
+            stats[name] = pd.to_numeric(raw[column], errors="coerce")
+    return stats[STATS_COLUMNS]
+
+
+def load_match_stats(path=STATS_CSV):
+    """Load data/match_stats.csv, or an empty table if it does not exist yet."""
+    if not path.exists():
+        return pd.DataFrame(columns=STATS_COLUMNS)
+    return pd.read_csv(path, parse_dates=["date"], encoding="utf-8")
+
+
+def update_match_stats(seasons, path=STATS_CSV):
+    """Refresh the statistics of `seasons` from their raw files and save data/match_stats.csv.
+
+    Like the results, statistics never disappear: if a fresh file has fewer
+    matches than we already have, the old rows are kept. Returns the table.
+    """
+    stats = load_match_stats(path)
+    for season in seasons:
+        raw_path = RAW_DIR / f"T1_{season_code(season)}.csv"
+        if not raw_path.exists():
+            continue
+        try:
+            fresh = parse_match_stats(raw_path, season)
+        except Exception as error:
+            print(f"  statistics of {season_label(season)} not read ({error}); kept the old data")
+            continue
+        old = stats[stats["season"] == season]
+        if len(fresh) < len(old):
+            continue
+        stats = pd.concat([stats[stats["season"] != season], fresh], ignore_index=True)
+    stats = stats.sort_values(["date", "home"], kind="stable").reset_index(drop=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stats[STATS_COLUMNS].to_csv(path, index=False, encoding="utf-8")
+    return stats[STATS_COLUMNS]
 
 
 def parse_fixtures(path, matches):
@@ -404,10 +479,21 @@ def load_fixtures(path=FIXTURES_CSV):
     return pd.read_csv(path, parse_dates=["date"], encoding="utf-8")
 
 
+TURKISH_ALPHABET = "abcçdefgğhıijklmnoöprsştuüvyz"
+
+
+def turkish_order(name):
+    """Sort key that puts names in Turkish alphabetical order: Çorum FK after
+    Beşiktaş and before Eyüpspor, not after Trabzonspor."""
+    lower = name.replace("I", "ı").replace("İ", "i").lower()
+    # A space or other sign (find gives -1) comes before every letter.
+    return [TURKISH_ALPHABET.find(letter) for letter in lower]
+
+
 def season_teams(matches, season):
-    """Return the sorted list of clubs that appear in a season."""
+    """Return the clubs that appear in a season, in Turkish alphabetical order."""
     rows = matches[matches["season"] == season]
-    return sorted(set(rows["home"]) | set(rows["away"]))
+    return sorted(set(rows["home"]) | set(rows["away"]), key=turkish_order)
 
 
 def remaining_fixtures(season_matches, teams):

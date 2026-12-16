@@ -132,3 +132,45 @@ def test_parse_fixtures_without_super_lig_matches_is_empty(tmp_path):
 def test_awaiting_result_marks_fixtures_whose_day_is_over():
     fixtures = pd.DataFrame({"date": pd.to_datetime(["2026-12-11", "2026-12-12", "2026-12-13"])})
     assert list(data.awaiting_result(fixtures, date(2026, 12, 12))) == [True, False, False]
+
+
+def test_parse_match_stats_reads_statistics_and_leaves_missing_ones_empty(tmp_path):
+    path = tmp_path / "T1.csv"
+    lines = [
+        "Div,Date,Time,HomeTeam,AwayTeam,FTHG,FTAG,HTHG,HTAG,HS,AS,HST,AST,HC,AC,HY,AY,HR,AR",
+        "T1,13/12/2026,17:00,Fenerbahce,Trabzonspor,3,1,1,0,15,9,7,3,6,2,2,4,0,1",
+    ]
+    path.write_text("\n".join(lines), encoding="latin-1")
+
+    stats = data.parse_match_stats(path, 2026)
+    assert list(stats.columns) == data.STATS_COLUMNS
+    row = stats.iloc[0]
+    assert (row["home"], row["away"], row["kickoff"]) == ("Fenerbahçe", "Trabzonspor", "17:00")
+    assert (row["ht_home"], row["shots_away"], row["on_target_home"]) == (1, 9, 7)
+    assert (row["red_away"], row["yellow_away"]) == (1, 4)
+    # This file has no fouls and no expected goals: those stay empty, never 0.
+    assert stats[["fouls_home", "xg_home", "xg_away"]].isna().all().all()
+
+
+def test_update_match_stats_never_deletes_rows(tmp_path, monkeypatch):
+    monkeypatch.setattr(data, "RAW_DIR", tmp_path)
+    header = "Div,Date,Time,HomeTeam,AwayTeam,FTHG,FTAG,HS,AS"
+    rows = ["T1,12/12/2026,13:00,Goztep,Konyaspor,3,1,12,8",
+            "T1,13/12/2026,17:00,Fenerbahce,Trabzonspor,3,1,15,9"]
+    raw = tmp_path / "T1_2627.csv"
+    out = tmp_path / "match_stats.csv"
+
+    raw.write_text("\n".join([header, *rows]), encoding="latin-1")
+    assert len(data.update_match_stats([2026], out)) == 2
+    # A broken download with fewer matches must not remove what we have.
+    raw.write_text("\n".join([header, rows[0]]), encoding="latin-1")
+    assert len(data.update_match_stats([2026], out)) == 2
+    assert len(data.load_match_stats(out)) == 2
+
+
+def test_turkish_order_sorts_clubs_in_turkish_alphabetical_order():
+    clubs = ["Trabzonspor", "Çorum FK", "Göztepe", "Gaziantep FK", "Beşiktaş", "Iğdır FK",
+             "İstanbulspor", "Ümraniyespor", "Ankaragücü"]
+    assert sorted(clubs, key=data.turkish_order) == [
+        "Ankaragücü", "Beşiktaş", "Çorum FK", "Gaziantep FK", "Göztepe", "Iğdır FK",
+        "İstanbulspor", "Trabzonspor", "Ümraniyespor"]

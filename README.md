@@ -14,6 +14,10 @@ check the model honestly against bookmakers.
   from the real results and from the goals the betting market expected before each match.
 - Predicts any match: win/draw/loss chances, expected goals and the most likely scores.
 - Shows the next matchweek: what the betting market and the model expect, side by side.
+- Gives every club of the current season its own page: table position, form, title, top 4 and relegation
+  chances, upcoming fixtures, position over the season, home and away record, match
+  statistics (shots, corners, cards, xG), every result and its seasons since 2019/20, the first season
+  with every statistic.
 - Simulates the rest of the season 10,000 times: title, top 2, top 4 and relegation
   chances, expected points and the chance of every final position.
 - Travels back in time with `--as-of`: forecast a season from any past date and compare
@@ -148,6 +152,11 @@ champion as a 66% favourite.
 - Upcoming fixtures with their odds: the
   [football-data.co.uk fixtures file](https://www.football-data.co.uk/matches.php),
   saved as `data/fixtures.csv`.
+- Match statistics from the same season files, saved as `data/match_stats.csv`:
+  half-time score (all seasons), shots, shots on target, corners, fouls, yellow and red
+  cards (from 2017/18), kick-off time (from 2019/20, UK time as published) and expected
+  goals (from 2026/27). Statistics a file does not have stay empty; the model does not
+  use them.
 - Fallback for results only: [openfootball/football.json](https://github.com/openfootball/football.json).
   It was not needed for any season so far.
 
@@ -162,7 +171,8 @@ runs every hour (GitHub skips or delays many scheduled runs, so it asks for far 
 it needs; a run without new data commits nothing):
 
 1. `python predict.py update` downloads the current season again, adds the new results
-   to `data/matches.csv`, saves the upcoming fixtures to `data/fixtures.csv` and redoes
+   to `data/matches.csv` and their statistics to `data/match_stats.csv`, saves the
+   upcoming fixtures to `data/fixtures.csv` and redoes
    the season forecast in `output/`.
 2. The tests run.
 3. If any file changed, the workflow commits it. Streamlit Community Cloud notices the
@@ -170,7 +180,9 @@ it needs; a run without new data commits nothing):
 
 A download can never delete results: if the new file has fewer matches than we already
 have, the old data is kept. The app's cached results are keyed on a fingerprint of the
-data files, so it never shows a forecast made from older data. The workflow can also be
+data files, so it never shows a forecast made from older data. When the app first sees
+new data it computes every season's forecast, title race and backtest in the background,
+so switching pages and seasons stays fast. The workflow can also be
 started by hand from the Actions tab ("Run workflow").
 
 Streamlit Community Cloud puts an app to sleep after 12 hours without visitors. A second
@@ -227,12 +239,15 @@ predictor/model.py        Dixon-Coles model
 predictor/market.py       expected goals implied by bookmaker odds
 predictor/table.py        league table and Süper Lig tie-break rules
 predictor/simulate.py     Monte Carlo season simulation
+predictor/clubs.py        results, form, records and statistics of one club
 predictor/evaluate.py     walk-forward backtest, scoring rules, calibration
 predictor/charts.py       matplotlib charts for output/
 tests/                    pytest tests
-.github/workflows/        daily update and keep-awake visits on GitHub Actions
+.github/workflows/        hourly update and keep-awake visits on GitHub Actions
 data/matches.csv          processed results
 data/fixtures.csv         upcoming fixtures with odds
+data/match_stats.csv      shots, corners, cards, half-time scores and xG per match
+data/club_colours.csv     the two kit colours of every club, for its page
 output/                   charts and CSVs
 ```
 
