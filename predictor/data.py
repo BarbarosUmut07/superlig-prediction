@@ -20,6 +20,7 @@ RAW_DIR = DATA_DIR / "raw"
 MATCHES_CSV = DATA_DIR / "matches.csv"
 FIXTURES_CSV = DATA_DIR / "fixtures.csv"
 STATS_CSV = DATA_DIR / "match_stats.csv"
+COLOURS_CSV = DATA_DIR / "club_colours.csv"
 
 FOOTBALL_DATA_URL = "https://www.football-data.co.uk/mmz4281/{code}/T1.csv"
 # Upcoming matches of many leagues with odds; Süper Lig rows have Div == "T1".

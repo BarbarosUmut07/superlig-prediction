@@ -244,6 +244,7 @@ tests/                    pytest tests
 data/matches.csv          processed results
 data/fixtures.csv         upcoming fixtures with odds
 data/match_stats.csv      shots, corners, cards, half-time scores and xG per match
+data/club_colours.csv     the two kit colours of every club, for its page
 output/                   charts and CSVs
 ```
 

@@ -57,7 +57,7 @@ st.set_page_config(page_title="Süper Lig Predictor", layout="wide")
 def data_version():
     """Return a fingerprint of the data files and of the model code."""
     digest = hashlib.sha1(code_version().encode())
-    for path in [data.MATCHES_CSV, data.FIXTURES_CSV, data.STATS_CSV]:
+    for path in [data.MATCHES_CSV, data.FIXTURES_CSV, data.STATS_CSV, data.COLOURS_CSV]:
         if path.exists():
             digest.update(path.read_bytes())
     return digest.hexdigest()
@@ -79,6 +79,13 @@ def load_fixtures(version):
 def load_match_stats(version):
     """Load data/match_stats.csv: shots, corners, cards, half-time scores and xG."""
     return data.load_match_stats()
+
+
+@st.cache_data
+def load_club_colours(version):
+    """{club: (primary colour, secondary colour)} from data/club_colours.csv."""
+    colours = pd.read_csv(data.COLOURS_CSV, encoding="utf-8")
+    return {row.club: (row.primary, row.secondary) for row in colours.itertuples()}
 
 
 @st.cache_data
@@ -983,13 +990,75 @@ def club_fixtures(matches, club):
                                       for row in comparison.itertuples()])
 
 
+def luminance(colour):
+    """Relative luminance of a '#rrggbb' colour (0 is black, 1 is white), as in WCAG."""
+    channels = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(first, second):
+    """WCAG contrast ratio of two colours, from 1 to 21."""
+    light, dark_ = sorted([luminance(first), luminance(second)], reverse=True)
+    return (light + 0.05) / (dark_ + 0.05)
+
+
+def rgb(colour):
+    """'#d71920' -> '215, 25, 32', for use in rgba()."""
+    return ", ".join(str(int(colour[i:i + 2], 16)) for i in (1, 3, 5))
+
+
+def club_style(primary, secondary):
+    """CSS that tints the club page with the club's colours: a glow behind the
+    page and the main panel, a stripe of both colours, and the panel's labels in
+    the club colour when it is readable on the dark panel. Text stays chalk."""
+    def visible(colour):
+        # A dark colour does not show on the dark page: a dark but clear colour
+        # (navy, claret) is lightened, black or dark grey is skipped.
+        if luminance(colour) > 0.03:
+            return colour
+        channels = [int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+        if max(channels) - min(channels) < 40:
+            return None
+        return "#" + "".join(f"{round(c + (255 - c) * 0.35):02x}" for c in channels)
+
+    shown = [c for c in (visible(primary), visible(secondary)) if c]
+    glow = shown[0] if shown else "#f0efec"
+    # The second glow uses the other club colour, if there is one.
+    other = shown[1] if len(shown) > 1 else glow
+    label = next((c for c in (primary, secondary) if contrast(c, "#1b151c") >= 4.5),
+                 "#c1bbc3")
+    return f"""<style>
+[data-testid="stMain"] {{
+  background:
+    radial-gradient(90% 55% at 50% 0%, rgba({rgb(glow)}, 0.24), rgba({rgb(glow)}, 0) 70%),
+    radial-gradient(60% 40% at 100% 100%, rgba({rgb(other)}, 0.10), rgba({rgb(other)}, 0) 70%),
+    #120d13;
+  background-attachment: fixed;
+}}
+.panel.lit.club {{
+  border-color: rgba({rgb(glow)}, 0.45);
+  background: radial-gradient(120% 90% at 50% -30%, rgba({rgb(glow)}, 0.40),
+              rgba({rgb(glow)}, 0) 62%), linear-gradient(180deg, #231b25, #1b151c);
+}}
+.panel.club .stripe {{
+  height: 6px; border-radius: 3px; margin: 0 0 1.1rem; max-width: 160px;
+  background: linear-gradient(90deg, {primary} 0 50%, {secondary} 50% 100%);
+  box-shadow: 0 0 0 1px rgba(240, 239, 236, 0.18);
+}}
+.panel.club .board h2, .panel.club .form-title {{ color: {label}; }}
+</style>"""
+
+
+
 def club_lead(club, season, standing, rows, forecast):
     """The club page's main panel: where the club stands and where it may finish."""
     line = standing[standing["team"] == club].iloc[0]
     position = int(standing.index[standing["team"] == club][0])
     played = int(line["played"])
     if played == 0:
-        st.html(f'<section class="panel lit"><h1>{html.escape(club)}</h1><p>No matches '
+        st.html(f'<section class="panel lit club"><div class="stripe"></div>'
+                f"<h1>{html.escape(club)}</h1><p>No matches "
                 f"played yet in {data.season_label(season)}.</p></section>")
         return
     finished = forecast is None
@@ -1008,7 +1077,8 @@ def club_lead(club, season, standing, rows, forecast):
             ("Relegation", percent(row.relegation)),
             ("Expected points", f"{row.exp_points:.0f}")], lead=-1)
     form = form_strip(rows)
-    st.html(f'<section class="panel lit"><h1>{html.escape(club)}</h1>'
+    st.html(f'<section class="panel lit club"><div class="stripe"></div>'
+            f"<h1>{html.escape(club)}</h1>"
             f'<p>{html.escape(basis)}</p><div class="board">{columns}</div>'
             f'<h2 class="form-title">Form</h2>{form}</section>')
 
@@ -1078,6 +1148,9 @@ def page_club(matches, season):
                    "to see its results, form, chances and statistics.")
         return
     st.query_params["club"] = club
+    colours = load_club_colours(VERSION)
+    if club in colours:
+        st.html(club_style(*colours[club]))
 
     season_rows = matches[matches["season"] == season]
     deductions = table.load_deductions(season)
