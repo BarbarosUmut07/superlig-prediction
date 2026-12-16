@@ -208,6 +208,8 @@ VERSION = data_version()
 
 
 # --- small helpers -----------------------------------------------------------
+# Every select box is made with filter_mode=None: choosing is by tapping or
+# scrolling only, so a phone does not open its keyboard over the list.
 
 def dark(fig, height=420):
     """Apply the shared dark look to a plotly figure."""
@@ -625,7 +627,8 @@ def page_forecast(matches, season):
         saved = st.query_params.get("club")
         club = st.selectbox("Your club", teams,
                             index=teams.index(saved) if saved in teams else None,
-                            placeholder="Choose a club", label_visibility="collapsed")
+                            placeholder="Choose a club", label_visibility="collapsed",
+                            filter_mode=None)
         if club:
             st.query_params["club"] = club
             club_panel(summary, position_probs, club)
@@ -771,9 +774,9 @@ def page_match(matches, season):
     teams = data.season_teams(matches, season)
     left, right = st.columns(2)
     home = left.selectbox("Home club", teams, index=teams.index("Galatasaray")
-                          if "Galatasaray" in teams else 0)
+                          if "Galatasaray" in teams else 0, filter_mode=None)
     away_options = [team for team in teams if team != home]
-    away = right.selectbox("Away club", away_options)
+    away = right.selectbox("Away club", away_options, filter_mode=None)
 
     last = matches["date"].max().date()
     model = fit_model(VERSION, last + timedelta(days=1))
@@ -907,7 +910,8 @@ def accuracy_message(order):
 def page_accuracy(matches, season):
     """Backtest results and calibration."""
     finished = finished_seasons(matches)
-    chosen = st.selectbox("Season tested", finished[::-1], format_func=data.season_label)
+    chosen = st.selectbox("Season tested", finished[::-1], format_func=data.season_label,
+                          filter_mode=None)
     predictions = run_backtest(VERSION, chosen)
     # "Results + market" is the model this app uses: call it that.
     names = {"Results + market": "Our model"}
@@ -1392,7 +1396,8 @@ def page_club(matches, season):
     with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
         st.button("All clubs", type="tertiary", on_click=close_club)
         club = st.selectbox("Club", teams, index=teams.index(saved),
-                            label_visibility="collapsed", width=220)
+                            label_visibility="collapsed", width=220,
+                            filter_mode=None)
     st.query_params["club"] = club
     colours = load_club_colours(VERSION)
     if club in colours:
@@ -1477,13 +1482,14 @@ def choose_season(seasons, locked):
     if locked:
         st.sidebar.selectbox("Season", seasons[:1], format_func=data.season_label,
                              disabled=True, help="The Clubs page always shows the "
-                             "current season. Earlier seasons are in each club's history.")
+                             "current season. Earlier seasons are in each club's history.",
+                             filter_mode=None)
         return seasons[0]
     # Streamlit forgets a choice whose widget is not drawn, so keep a copy.
     if "season_choice" not in st.session_state:
         st.session_state["season_choice"] = st.session_state.get("season", seasons[0])
     season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label,
-                                      key="season_choice"))
+                                      key="season_choice", filter_mode=None))
     st.session_state["season"] = season
     return season
 
