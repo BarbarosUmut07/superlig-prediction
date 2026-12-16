@@ -108,7 +108,7 @@ A warm charcoal night with chalk text and two strong data colours that always me
 
 ### Secondary
 - **Results Aqua** (#199e70): the results-only model in backtest charts.
-- **Series Amber / Rose / Violet** (#c98500, #d55181, #9085e9): extra lines when a chart needs more series than the named ones (for example more clubs in the title race). They follow blue, orange and aqua in the Plotly colorway.
+- **Series Amber / Rose / Violet** (#c98500, #d55181, #9085e9): extra lines when a chart needs more series than the named ones. They follow blue, orange and aqua in the Plotly colorway. Lines that are neither the model nor the market (clubs in the title race) use only these, Chalk Soft and Aqua; the reader's own club is drawn in Chalk.
 
 ### Neutral
 - **Pitch Night** (#1a1a19): page and chart background, and the low end of heatmaps.
@@ -121,7 +121,7 @@ A warm charcoal night with chalk text and two strong data colours that always me
 - **Notice** (background #1e2a3d, text #85b8f8): Streamlit's info notice, used for empty states.
 
 ### Named Rules
-**The Fixed Meaning Rule.** Model Blue always means the model and Market Orange always means the market; Draw Grey means a draw or a baseline. Never swap them, and never use them for anything else except home win and away win in a single-match chart.
+**The Fixed Meaning Rule.** Model Blue always means the model and Market Orange always means the market; Draw Grey means a draw or a baseline. Never swap them, and never use them for anything else except home win and away win in a single-match chart. Model forecasts shown alone (a club's chances, its finishing positions) are Model Blue.
 
 **The No Club Colours Rule.** No club's kit colours appear in the interface or charts, so no club looks favoured.
 
@@ -141,7 +141,7 @@ Image charts use 10px base text, 12px bold for the value written on a bar.
 
 ## Layout
 
-Streamlit's wide layout: a 300px sidebar on the left holding the app name, the page picker, the season picker and the data-freshness note, and a main column that fills the rest (96px top, 80px side padding at desktop widths). Below 768px the sidebar starts collapsed behind its toggle and the main column takes the full width. Pages flow top to bottom: title, controls, a caption explaining the basis, then the main table or chart, then sections with headline headings. Side-by-side comparisons use two equal columns (match charts, next-matchweek cards, backtest charts); the match predictor uses a row of five metric tiles. Vertical rhythm is Streamlit's 16px gap between blocks. Chart heights are set per chart (230px for a fixture card, 420px default, 560px ratings, 620px position heatmap); tables are sized to show every club without scrolling.
+Streamlit's wide layout: a bar of page links across the top, and a 300px sidebar on the left holding the app name, the season picker and the data-freshness note, and a main column that fills the rest (96px top, 80px side padding at desktop widths). Below 768px the sidebar starts collapsed behind its toggle, the page links move into it, and the main column takes the full width. Pages flow top to bottom: title, controls, a caption explaining the basis, then the main table or chart, then sections with headline headings. On the season forecast the title is the page's main message, written from the data ("Galatasaray are favourites for the title"), and expert tools (the date look-back, the full position heatmap) sit in closed expanders at the bottom. Side-by-side comparisons use two equal columns (match charts, next-matchweek cards, backtest charts); the match predictor uses a row of five metric tiles. Vertical rhythm is Streamlit's 16px gap between blocks. Chart heights are set per chart (230px for a fixture card, 420px default, 560px ratings, 620px position heatmap); tables are sized to show every club without scrolling.
 
 ## Elevation & Depth
 
@@ -153,15 +153,15 @@ Gently rounded corners (8px) on inputs, tables and notices, all Streamlit defaul
 
 ## Components
 
-**Sidebar navigation.** Quiet and always present: a radio list of the six pages, a season select box, and a muted caption saying when results were last added. Selected state is a Model Blue radio dot.
+**Navigation.** The six pages as links in a top bar (`st.navigation(position="top")`); the current page sits on a Stand Grey pill. On a phone the links move into the sidebar. The sidebar keeps the app name, the season select box and a muted caption saying when results were last added.
 
 **Select box and multiselect.** Streamlit defaults on Pitch Night with an 8px outline; selected clubs in a multiselect appear as tags.
 
-**Date slider.** "Forecast as of": a Model Blue track and thumb with the chosen date written above it in Model Blue; a help icon explains that the model only sees earlier matches.
+**Date slider.** "Forecast as of", inside the closed "Look back to an earlier date" expander at the bottom of the season forecast: a Model Blue track and thumb with the chosen date written above it in Model Blue; a help icon explains that the model only sees earlier matches. When a past date is chosen, an info notice and a "Back to today" button appear at the top.
 
-**Data table.** The workhorse. Streamlit's dataframe with 8px outer corners and hairline row dividers; numbers right-aligned, probabilities written with the `<1%` and `>99%` rule so nothing ever shows a misleading 0% or 100%.
+**Data table.** The workhorse. Streamlit's dataframe with 8px outer corners and hairline row dividers; numbers right-aligned, probabilities written with the `<1%` and `>99%` rule so nothing ever shows a misleading 0% or 100%. On the season forecast, chance cells are shaded in Model Blue with opacity growing with the chance (0.08 + 0.5 × p), chances under 1% are dimmed instead, and the reader's club is marked with a faint Chalk tint. Values stay numeric so columns sort by the chance, and column widths are set so the table fits a 390px phone.
 
-**Metric tile.** A 14px label above a 36px number, no border or background; used in rows (five across on the match predictor).
+**Metric tile.** A 14px label above a 36px number, no border or background; used in rows (five across on the match predictor; on the season forecast four, 140px wide, in a wrapping row so a phone shows two per line).
 
 **Probability heatmap.** Signature component: a grid ramping from Pitch Night through Heat Deep to Model Blue, the percentage written in Chalk in each cell (blank under 0.5%), axis labels on top. Used for final positions and for exact scores.
 

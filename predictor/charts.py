@@ -20,6 +20,10 @@ GRID = "#2c2c2a"
 BLUE = "#3987e5"
 ORANGE = "#d95926"
 AQUA = "#199e70"
+# Extra series colours, for lines that are neither the model nor the market.
+AMBER = "#c98500"
+ROSE = "#d55181"
+VIOLET = "#9085e9"
 # Probabilities in heatmaps: dark = unlikely, bright = likely.
 HEAT = LinearSegmentedColormap.from_list("heat", [SURFACE, "#104281", BLUE, "#cde2fb"])
 

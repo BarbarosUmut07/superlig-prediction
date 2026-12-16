@@ -36,7 +36,8 @@ if getattr(predictor, "loaded_version", None) != code_version():
         importlib.reload(module)
     predictor.loaded_version = code_version()
 
-from predictor.charts import AQUA, BLUE, MUTED, ORANGE, percent  # noqa: E402
+from predictor.charts import (AMBER, AQUA, BLUE, MUTED, ORANGE, ROSE, TEXT,  # noqa: E402
+                              TEXT_SOFT, VIOLET, percent)
 from predictor.model import DixonColes  # noqa: E402
 
 APP_SIMS = 5_000      # simulations for the forecast shown in the app
@@ -129,7 +130,7 @@ def dark(fig, height=420):
     """Apply the shared dark look to a plotly figure."""
     fig.update_layout(template="plotly_dark", height=height, paper_bgcolor="rgba(0,0,0,0)",
                       plot_bgcolor="rgba(0,0,0,0)", margin=dict(l=10, r=10, t=40, b=10),
-                      colorway=[BLUE, ORANGE, AQUA, "#c98500", "#d55181", "#9085e9"])
+                      colorway=[BLUE, ORANGE, AQUA, AMBER, ROSE, VIOLET])
     return fig
 
 
@@ -148,54 +149,173 @@ def heatmap(values, x, y, x_title, y_title, height):
 
 # --- pages -------------------------------------------------------------------
 
+# Lines in the title race: the reader's club in chalk, the others in colours that
+# never mean the model (blue) or the market (orange).
+RACE_COLOURS = [AMBER, VIOLET, ROSE, TEXT_SOFT, AQUA, MUTED]
+PROBABILITIES = ["Title", "Top 4", "Relegation"]
+
+
+def headline(summary, finished):
+    """Return the page's main message and two lines on the title and relegation."""
+    by_title = summary.sort_values("champion", ascending=False)
+    by_drop = summary.sort_values("relegation", ascending=False)
+    leader = by_title.iloc[0]
+    if finished:
+        down = ", ".join(by_drop["team"][:RELEGATION])
+        return f"{leader.team} are champions", f"**Relegated:** {down}", ""
+    if leader.champion > 0.99:
+        message = f"{leader.team} are almost certain to win the title"
+    elif leader.champion >= 0.5:
+        message = f"{leader.team} are favourites for the title"
+    else:
+        message = "The title race is open"
+    contenders = by_title[by_title["champion"] >= 0.01][:3]
+    title = " · ".join(f"{row.team} {percent(row.champion)}" for row in contenders.itertuples())
+    danger = by_drop[by_drop["relegation"] >= 0.01][:RELEGATION]
+    drop = " · ".join(f"{row.team} {percent(row.relegation)}" for row in danger.itertuples())
+    return message, f"**Title:** {title}", f"**Relegation:** {drop}" if drop else ""
+
+
+def club_panel(summary, position_probs, club):
+    """Title, top 4 and relegation chances of one club, and where it may finish."""
+    row = summary.set_index("team").loc[club]
+    with st.container(horizontal=True, gap="medium"):
+        st.metric("Title", percent(row.champion), width=140)
+        st.metric("Top 4", percent(row.top4), width=140)
+        st.metric("Relegation", percent(row.relegation), width=140)
+        st.metric("Expected points", f"{row.exp_points:.0f}", width=140,
+                  help=f"9 times in 10, {club} finish with {row.points_p5:.0f} to "
+                       f"{row.points_p95:.0f} points.")
+
+    chances = position_probs.loc[club]
+    n = len(chances)
+    fig = go.Figure(go.Bar(
+        x=list(chances.index), y=chances.to_numpy(), marker_color=BLUE,
+        text=[percent(p) if p >= 0.01 else "" for p in chances], textposition="outside",
+        textfont=dict(size=11), cliponaxis=False,
+        hovertemplate="Position %{x}: %{y:.1%}<extra></extra>"))
+    fig.add_vrect(x0=n - RELEGATION + 0.5, x1=n + 0.5, fillcolor=TEXT, opacity=0.06,
+                  line_width=0, annotation_text="Relegation", annotation_position="top",
+                  annotation_font_color=TEXT_SOFT)
+    fig.update_xaxes(title="Final position", dtick=1, range=[0.5, n + 0.5], fixedrange=True)
+    fig.update_yaxes(visible=False, range=[0, chances.max() * 1.25], fixedrange=True)
+    fig.update_layout(uniformtext=dict(mode="show", minsize=11))
+    st.plotly_chart(dark(fig, 260), config={"displayModeBar": False})
+
+
+def forecast_table(summary, club):
+    """Projected table with the three chances shaded by how likely they are."""
+    shown = pd.DataFrame({
+        "Club": summary["team"],
+        "Points": summary["points_now"],
+        "Title": summary["champion"],
+        "Top 4": summary["top4"],
+        "Relegation": summary["relegation"],
+    })
+
+    def shade(p):
+        # One tone for every chance; under 1% the number is dimmed instead.
+        if p < 0.01:
+            return "color: rgba(240, 239, 236, 0.55)"
+        return f"background-color: rgba(57, 135, 229, {0.08 + 0.5 * p:.2f})"
+
+    def mark(name):
+        return "background-color: rgba(240, 239, 236, 0.14)" if name == club else ""
+
+    # The values stay numbers, so sorting a column sorts by the chance, not the text.
+    styled = (shown.style.format(percent, subset=PROBABILITIES)
+              .map(shade, subset=PROBABILITIES).map(mark, subset=["Club"]))
+    st.dataframe(styled, hide_index=True, width="stretch", height=35 * len(shown) + 38,
+                 column_config={
+                     "Club": st.column_config.TextColumn(width=104),
+                     "Points": st.column_config.NumberColumn(help="Points so far", width=50),
+                     "Title": st.column_config.NumberColumn(
+                         help="Chance of finishing first", width=60),
+                     "Top 4": st.column_config.NumberColumn(
+                         help="Chance of finishing in the top four", width=60),
+                     "Relegation": st.column_config.NumberColumn(
+                         help=f"Chance of finishing in the bottom {RELEGATION}, "
+                              "which are relegated", width=80),
+                 })
+
+
 def page_forecast(matches, season):
-    """Projected table, position heatmap, 'as of' slider and title-race chart."""
-    st.title(f"Süper Lig {data.season_label(season)} forecast")
+    """Main message, the reader's club, projected table and title race."""
     rows = matches[matches["season"] == season]
     first_day = rows["date"].min().date() + timedelta(days=1)
     last_day = rows["date"].max().date() + timedelta(days=1)
-    as_of = st.slider("Forecast as of", first_day, last_day, last_day, format="DD MMM YYYY",
-                      help="The model only sees matches played before this date.")
+
+    # The date slider is drawn at the bottom of the page, but everything above
+    # depends on it: so fill an empty container at the top afterwards.
+    page = st.container()
+    key = f"as_of_{season}"
+    if key not in st.session_state:
+        st.session_state[key] = last_day
+    with st.expander("Look back to an earlier date"):
+        as_of = st.slider("Forecast as of", first_day, last_day, key=key,
+                          format="DD MMM YYYY",
+                          help="The model only sees matches played before this date.")
 
     today = as_of == last_day
     summary, position_probs = run_forecast(VERSION, season, as_of, APP_SIMS, use_odds=today)
-    played = int((rows["date"] < pd.Timestamp(as_of)).sum())
+    known = rows[rows["date"] < pd.Timestamp(as_of)]
+    played = len(known)
     total = len(summary) * (len(summary) - 1)
-    odds_note = (" Upcoming matches that already have bookmaker odds are simulated from the "
-                 "market, all others from the model." if today else "")
-    st.caption(f"{played} matches played before {as_of:%d %B %Y}; the other {total - played} "
-               f"simulated {APP_SIMS:,} times.{odds_note}")
 
-    shown = pd.DataFrame({
-        "Club": summary["team"],
-        "Played": summary["played"],
-        "Points": summary["points_now"],
-        "Expected points": summary["exp_points"].round(1),
-        "90% range": [f"{low:.0f}-{high:.0f}"
-                      for low, high in zip(summary["points_p5"], summary["points_p95"])],
-        "Champion": summary["champion"].map(percent),
-        "Top 2": summary["top2"].map(percent),
-        "Top 4": summary["top4"].map(percent),
-        "Relegation": summary["relegation"].map(percent),
-    })
-    shown.index = range(1, len(shown) + 1)
-    st.dataframe(shown, height=35 * len(shown) + 38, width="stretch")
+    with page:
+        message, title_line, drop_line = headline(summary, finished=played == total)
+        st.title(message)
+        basis = f"Süper Lig {data.season_label(season)}. "
+        if played:
+            basis += f"Results up to {known['date'].max():%d %B %Y}: "
+        basis += f"{played} of {total} matches played"
+        if played < total:
+            basis += f", the other {total - played} simulated {APP_SIMS:,} times"
+            if today:
+                basis += " (matches with bookmaker odds use the market's chances)"
+        st.caption(basis + ".")
+        st.markdown(f"{title_line}  \n{drop_line}")
 
-    st.subheader("Chance of every final position")
-    st.plotly_chart(heatmap(position_probs.to_numpy(), list(position_probs.columns),
-                            list(position_probs.index), "Final position", "", 620))
+        if not today:
+            st.info(f"This is the forecast as it stood on {as_of:%d %B %Y}.")
+            st.button("Back to today", on_click=lambda: st.session_state.update({key: last_day}))
 
-    st.subheader("Title race over the season")
-    history = title_history(VERSION, season, as_of)
-    favourites = list(summary.sort_values("champion", ascending=False)["team"][:3])
-    clubs = st.multiselect("Clubs", list(summary["team"]), default=favourites)
-    fig = go.Figure()
-    for club in clubs:
-        fig.add_scatter(x=history.index, y=history[club], name=club, mode="lines+markers")
-    fig.update_yaxes(title="Chance of winning the title", tickformat=".0%", range=[0, 1])
-    st.plotly_chart(dark(fig))
-    st.caption(f"One forecast every two weeks, {HISTORY_SIMS:,} simulations each. "
-               "Each point uses only matches played before its date.")
+        st.header("Your club")
+        teams = sorted(summary["team"])
+        saved = st.query_params.get("club")
+        club = st.selectbox("Your club", teams, index=teams.index(saved) if saved in teams else None,
+                            placeholder="Choose a club", label_visibility="collapsed")
+        if club:
+            st.query_params["club"] = club
+            club_panel(summary, position_probs, club)
+        else:
+            st.caption("Choose a club to see its chances and where it is likely to finish.")
+
+        st.header("Projected table")
+        forecast_table(summary, club)
+        st.caption("Clubs in order of expected final points.")
+
+        st.header("Title race over the season")
+        history = title_history(VERSION, season, as_of)
+        favourites = list(summary.sort_values("champion", ascending=False)["team"][:3])
+        if club and club not in favourites:
+            favourites.append(club)
+        clubs = st.multiselect("Clubs", list(summary["team"]), default=favourites)
+        fig = go.Figure()
+        others = iter(RACE_COLOURS * 3)
+        for name in clubs:
+            colour = TEXT if name == club else next(others)
+            fig.add_scatter(x=history.index, y=history[name], name=name, mode="lines+markers",
+                            line=dict(color=colour, width=3 if name == club else 2))
+        fig.update_yaxes(title="Chance of winning the title", tickformat=".0%", range=[0, 1])
+        fig.update_layout(legend=dict(orientation="h", y=1.12, x=0))
+        st.plotly_chart(dark(fig))
+        st.caption(f"One forecast every two weeks, {HISTORY_SIMS:,} simulations each. "
+                   "Each point uses only matches played before its date.")
+
+        with st.expander("Every club's chance of every final position"):
+            st.plotly_chart(heatmap(position_probs.to_numpy(), list(position_probs.columns),
+                                    list(position_probs.index), "Final position", "", 620))
 
 
 def page_next(matches, season):
@@ -431,11 +551,15 @@ def main():
     matches = load_matches(VERSION)
     seasons = sorted(matches["season"].unique(), reverse=True)
     st.sidebar.title("Süper Lig Predictor")
-    page = st.sidebar.radio("Page", list(PAGES))
     season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label))
     st.sidebar.caption(f"Results up to {matches['date'].max():%d %B %Y}. "
                        "New results are added automatically every hour.")
-    PAGES[page](matches, season)
+    # Pages in a bar at the top, so they stay visible on a phone, where the
+    # sidebar starts collapsed.
+    pages = [st.Page(lambda draw=draw: draw(matches, season), title=title,
+                     url_path=title.lower().replace(" ", "-"), default=number == 0)
+             for number, (title, draw) in enumerate(PAGES.items())]
+    st.navigation(pages, position="top").run()
 
 
 main()

@@ -419,7 +419,7 @@
     "rules": [
       {
         "name": "The Fixed Meaning Rule",
-        "body": "Model Blue always means the model and Market Orange always means the market; Draw Grey means a draw or a baseline. Never swap them, and never use them for anything else except home win and away win in a single-match chart.",
+        "body": "Model Blue always means the model and Market Orange always means the market; Draw Grey means a draw or a baseline. Never swap them, and never use them for anything else except home win and away win in a single-match chart. Model forecasts shown alone (a club's chances, its finishing positions) are Model Blue.",
         "section": "colors"
       },
       {
