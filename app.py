@@ -174,6 +174,13 @@ STYLE = """
 [data-testid="stSidebar"] [data-testid="stHeading"] h1 {
   font-size: var(--type-section); line-height: 1.05;
 }
+/* Running text keeps a comfortable reading measure on wide screens. */
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] > p,
+[data-testid="stMain"] [data-testid="stMarkdownContainer"] li { max-width: 64ch; }
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li,
+[data-testid="stCaptionContainer"] { text-wrap: pretty; }
+/* Formulas line up with the text instead of floating in the middle. */
+[data-testid="stMain"] .stMarkdown:has(.katex-display) > div { margin-left: 0; align-self: flex-start; }
 [data-testid="stMetricLabel"] p {
   color: #f47faa; text-transform: uppercase; letter-spacing: 0.08em;
   font-size: 0.8rem; font-weight: 600;
@@ -231,7 +238,7 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
 .panel h1 { font-size: var(--type-hero); line-height: 1; }
 .panel .panel-title { font-size: var(--type-section); line-height: 1.05; }
 .panel p { color: #c1bbc3; font-size: 1rem; line-height: 1.6; margin: 0 0 1.25rem;
-           max-width: 68ch; text-wrap: pretty; }
+           max-width: 64ch; text-wrap: pretty; }
 .panel p:last-child { margin-bottom: 0; }
 .panel strong, .panel em { color: #f0efec; }
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -248,7 +255,7 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
 .board .chance { font-family: "Big Shoulders Display", sans-serif; font-weight: 800;
                  font-size: var(--type-minor-number); line-height: 1;
                  font-variant-numeric: tabular-nums; }
-.board li:first-child .chance { font-size: var(--type-number); }
+.board li.lead .chance { font-size: var(--type-number); }
 /* Fixture list. Market and Model labels carry their fixed colours. */
 .fixtures { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem;
             border: 1px solid #3b313d; border-radius: 8px; overflow: hidden;
@@ -261,6 +268,7 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
 .fixtures tbody tr:last-child td { border-bottom: 0; }
 .fixtures td.match { font-weight: 600; white-space: normal; }
 .fixtures td.date { color: #c1bbc3; }
+.fixtures td.likely { font-weight: 600; }
 @media (max-width: 640px) {
   .fixtures thead { position: absolute; width: 1px; height: 1px; overflow: hidden;
                     clip: rect(0 0 0 0); }
@@ -270,11 +278,13 @@ header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #
   .fixtures td { display: block; padding: 0; border: 0; }
   .fixtures td.match { grid-column: 1 / -1; grid-row: 1; }
   .fixtures td.date { grid-column: 1 / -1; grid-row: 2; }
+  .fixtures td.likely { grid-column: 1 / -1; grid-row: 3; margin-bottom: 0.6rem; }
   .fixtures td.date { font-size: 0.8125rem; margin: 0.1rem 0 0.5rem; }
-  .fixtures td.market::before, .fixtures td.model::before {
+  .fixtures td.likely::before, .fixtures td.market::before, .fixtures td.model::before {
     content: attr(data-label); display: block; font-size: 0.75rem; font-weight: 600;
     letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.15rem;
   }
+  .fixtures td.likely::before { color: #f47faa; }
   .fixtures td.market::before { color: #d95926; }
   .fixtures td.model::before { color: #3987e5; }
 }
@@ -295,17 +305,28 @@ def menu_button_style(title):
 
 
 def fixture_table(rows):
-    """Fixtures with market and model chances: a table on wide screens, and on a
-    phone one short block per match, so nothing runs off the side."""
+    """Fixtures with the most likely result and the market and model chances: a
+    table on wide screens, and on a phone one short block per match, so nothing
+    runs off the side."""
     body = "".join(
         f'<tr><td class="date">{html.escape(date)}</td>'
         f'<td class="match">{html.escape(match)}</td>'
-        f'<td class="market" data-label="Market 1 / X / 2">{html.escape(market)}</td>'
-        f'<td class="model" data-label="Model 1 / X / 2">{html.escape(model)}</td></tr>'
-        for date, match, market, model in rows)
+        f'<td class="likely" data-label="Most likely">{html.escape(likely)}</td>'
+        f'<td class="market" data-label="Market">{html.escape(market)}</td>'
+        f'<td class="model" data-label="Model">{html.escape(model)}</td></tr>'
+        for date, match, likely, market, model in rows)
     return ('<table class="fixtures"><thead><tr><th>Date</th><th>Match</th>'
-            '<th class="market">Market 1 / X / 2</th><th class="model">Model 1 / X / 2</th>'
+            '<th>Most likely</th><th class="market">Market</th><th class="model">Model</th>'
             f"</tr></thead><tbody>{body}</tbody></table>")
+
+
+def day_span(first, last):
+    """'19–21 December' for the days a set of fixtures is played on."""
+    if first == last:
+        return f"{first:%A} {first.day} {first:%B}"
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first.day}–{last.day} {last:%B}"
+    return f"{first.day} {first:%B} – {last.day} {last:%B}"
 
 
 def panel(title, text, lit=False):
@@ -315,11 +336,13 @@ def panel(title, text, lit=False):
             f"<p>{html.escape(text)}</p></section>")
 
 
-def board_column(label, rows):
-    """One column of the scoreboard: a label and clubs with their chance."""
-    items = "".join(f'<li><span class="club">{html.escape(team)}</span>'
+def board_column(label, rows, lead=0):
+    """One column of the scoreboard: a label and rows of a name and a chance.
+    The row at index `lead` is drawn larger."""
+    items = "".join(f'<li{" class=\"lead\"" if number == lead else ""}>'
+                    f'<span class="club">{html.escape(name)}</span>'
                     f'<span class="chance">{html.escape(value)}</span></li>'
-                    for team, value in rows)
+                    for number, (name, value) in enumerate(rows))
     return f"<div><h2>{html.escape(label)}</h2><ol>{items}</ol></div>"
 
 
@@ -513,11 +536,23 @@ def page_next(matches, season):
     upcoming, played = comparison[~awaiting], comparison[awaiting]
 
     def chances(row, who):
-        return " / ".join(percent(getattr(row, f"{who}_{s}")) for s in ("h", "d", "a"))
+        values = [getattr(row, f"{who}_{s}") for s in ("h", "d", "a")]
+        if any(pd.isna(v) for v in values):
+            return "No odds yet"
+        return " / ".join(percent(v) for v in values)
+
+    def likely(row):
+        # The market is the better forecast, so use it where there are odds.
+        who = "model" if pd.isna(row.market_h) else "market"
+        outcomes = [(f"{row.home} win", getattr(row, f"{who}_h")),
+                    ("Draw", getattr(row, f"{who}_d")),
+                    (f"{row.away} win", getattr(row, f"{who}_a"))]
+        name, chance = max(outcomes, key=lambda outcome: outcome[1])
+        return f"{name} · {percent(chance)}"
 
     def overview(rows):
         return fixture_table([(f"{row.date:%a %d %b}", f"{row.home} – {row.away}",
-                               chances(row, "market"), chances(row, "model"))
+                               likely(row), chances(row, "market"), chances(row, "model"))
                               for row in rows.itertuples()])
 
     if upcoming.empty:
@@ -525,26 +560,35 @@ def page_next(matches, season):
         panel("All listed fixtures are played",
               "The next matchweek usually appears a few days before it starts.")
     else:
+        count = len(upcoming)
+        days = day_span(upcoming["date"].min(), upcoming["date"].max())
+        message = f"{count} match{'es' if count > 1 else ''}, {days}"
         st.html(
-            '<section class="panel lit"><h1>Next matchweek</h1><p>For matches that already '
-            "have odds, the <strong>betting market</strong> is the best forecast there is: in "
-            "every season tested it beat the model (see <em>Model accuracy</em>), because it "
-            "knows this week's injuries and line-ups. The <strong>model</strong> column shows "
-            "what our ratings alone would say; a big difference means the market knows "
-            "something recent that the ratings have not caught up with yet.</p></section>")
+            f'<section class="panel lit"><h1>{html.escape(message)}</h1><p>The '
+            "<strong>betting market</strong> knows this week's injuries and line-ups, so "
+            "where there are odds it is the better forecast: it beat the model in every "
+            "season tested (see <em>Model accuracy</em>). The <strong>model</strong> shows "
+            "what the ratings alone would say.</p></section>")
         st.html(overview(upcoming))
+        st.caption("Chances are home win / draw / away win. Most likely uses the market's "
+                   "chances where there are odds, the model's otherwise. A big gap between "
+                   "the two usually means the market knows something recent that the "
+                   "ratings have not caught up with yet.")
 
+        st.header("Match by match")
         # Two cards per row, so on a phone, where columns stack, they stay in date order.
         for number, row in enumerate(upcoming.itertuples()):
             if number % 2 == 0:
                 columns = st.columns(2)
             box = columns[number % 2].container(border=True)
             box.subheader(f"{row.home} – {row.away}", anchor=False)
-            box.caption(f"{row.date:%A %d %B}")
+            box.caption(f"{row.date:%A} {row.date.day} {row.date:%B}")
             labels = [f"{row.home} win", "Draw", f"{row.away} win"]
             fig = go.Figure()
             for who, name, colour in (("market", "Market", ORANGE), ("model", "Model", BLUE)):
                 values = [getattr(row, f"{who}_{s}") for s in ("h", "d", "a")]
+                if any(pd.isna(v) for v in values):
+                    continue
                 fig.add_bar(y=labels, x=values, name=name, orientation="h",
                             marker_color=colour, text=[percent(v) for v in values],
                             textposition="outside")
@@ -552,8 +596,10 @@ def page_next(matches, season):
             fig.update_yaxes(autorange="reversed")
             fig.update_layout(barmode="group", legend=dict(orientation="h", y=1.2, x=0))
             box.plotly_chart(dark(fig, 230), key=f"next_{number}")
-            box.caption(f"Expected goals: market {row.market_xg_h:.2f} – {row.market_xg_a:.2f}, "
-                        f"model {row.model_xg_h:.2f} – {row.model_xg_a:.2f}")
+            goals = f"model {row.model_xg_h:.2f} – {row.model_xg_a:.2f}"
+            if not pd.isna(row.market_xg_h):
+                goals = f"market {row.market_xg_h:.2f} – {row.market_xg_a:.2f}, " + goals
+            box.caption(f"Expected goals: {goals}")
 
     if not played.empty:
         st.header("Played, result not in yet")
@@ -565,9 +611,21 @@ def page_next(matches, season):
         st.html(overview(played))
 
 
+def match_message(home, away, probs):
+    """The match predictor's main message, from the home/draw/away chances."""
+    names = [home, None, away]
+    best = int(np.argmax(probs))
+    if best == 1:
+        return "A draw is the likeliest result"
+    if probs[best] >= 0.6:
+        return f"{names[best]} are clear favourites"
+    if probs[best] >= 0.45:
+        return f"{names[best]} are favourites"
+    return "Too close to call"
+
+
 def page_match(matches, season):
     """Pick two clubs and see the prediction."""
-    st.title("Match predictor")
     teams = data.season_teams(matches, season)
     left, right = st.columns(2)
     home = left.selectbox("Home club", teams, index=teams.index("Galatasaray")
@@ -575,149 +633,253 @@ def page_match(matches, season):
     away_options = [team for team in teams if team != home]
     away = right.selectbox("Away club", away_options)
 
-    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
+    last = matches["date"].max().date()
+    model = fit_model(VERSION, last + timedelta(days=1))
     lam, mu = model.expected_goals(home, away)
     probs = model.outcome_probs(home, away)
+    matrix = model.score_matrix(home, away)
 
-    columns = st.columns(5)
-    columns[0].metric(f"{home} win", f"{probs[0]:.0%}")
-    columns[1].metric("Draw", f"{probs[1]:.0%}")
-    columns[2].metric(f"{away} win", f"{probs[2]:.0%}")
-    columns[3].metric(f"{home} expected goals", f"{lam:.2f}")
-    columns[4].metric(f"{away} expected goals", f"{mu:.2f}")
+    result = [(f"{home} win", percent(probs[0])), ("Draw", percent(probs[1])),
+              (f"{away} win", percent(probs[2]))]
+    top = np.argsort(matrix, axis=None)[::-1][:3]
+    scores = [(f"{home} {i}–{j} {away}", percent(matrix[i, j]))
+              for i, j in zip(*np.unravel_index(top, matrix.shape))]
+    basis = (f"The model's view, from results up to {last:%d %B %Y}, with {home} at home. "
+             f"Expected goals: {home} {lam:.2f}, {away} {mu:.2f}. Bookmaker odds are not "
+             "used here; for the coming matchweek, Next matchweek shows them too.")
+    columns = (board_column("Result", result, lead=int(np.argmax(probs)))
+               + board_column("Likeliest scores", scores))
+    st.html(f'<section class="panel lit"><h1>{html.escape(match_message(home, away, probs))}'
+            f'</h1><p>{html.escape(basis)}</p><div class="board">{columns}</div></section>')
 
-    left, right = st.columns(2)
-    bars = go.Figure(go.Bar(x=[f"{home} win", "Draw", f"{away} win"], y=probs,
-                            marker_color=[BLUE, MUTED, ORANGE],
-                            text=[f"{p:.0%}" for p in probs], textposition="outside"))
-    bars.update_yaxes(tickformat=".0%", range=[0, max(probs) + 0.12])
-    left.plotly_chart(dark(bars))
+    st.header("Every score")
+    shown = matrix[:6, :6]
+    st.plotly_chart(heatmap(shown.T[::-1], list(range(6)), list(range(5, -1, -1)),
+                            f"{home} goals", f"{away} goals", 420))
+    st.caption("The chance of each exact score up to 5 goals a side; empty cells are under "
+               "0.5%. The chances come from the expected goals above, with the Dixon-Coles "
+               "correction for low scores.")
 
-    scores = model.score_matrix(home, away)[:6, :6]
-    right.plotly_chart(heatmap(scores.T[::-1], list(range(6)), list(range(5, -1, -1)),
-                               f"{home} goals", f"{away} goals", 420))
+
+def label_positions(names, x, y, x_range, y_range, width=320, height=440):
+    """Place each club's name above, below, right or left of its dot, whichever
+    does not cover a name already placed. Sizes are estimated for a phone-wide
+    chart (the tightest case), in pixels."""
+    def to_px(value, low, high, size):
+        return (value - low) / (high - low) * size
+
+    placed, positions = [], []
+    for name, vx, vy in zip(names, x, y):
+        px, py = to_px(vx, *x_range, width), to_px(vy, *y_range, height)
+        w, h = 6 * len(name) + 4, 13
+        boxes = {"top center": (px - w / 2, py - 8 - h), "bottom center": (px - w / 2, py + 8),
+                 "middle right": (px + 8, py - h / 2), "middle left": (px - 8 - w, py - h / 2)}
+        for position, (left, top) in boxes.items():
+            if all(left + w <= a or a + b <= left or top + h <= c or c + d <= top
+                   for a, c, b, d in placed):
+                break
+        else:
+            position, (left, top) = "top center", boxes["top center"]
+        placed.append((left, top, w, h))
+        positions.append(position)
+    return positions
 
 
 def page_ratings(matches, season):
-    """Attack against defence for every club of the season."""
-    st.title("Club ratings")
-    model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
+    """How many goals each club scores and concedes against an average club."""
+    last = matches["date"].max().date()
+    model = fit_model(VERSION, last + timedelta(days=1))
     ratings = model.ratings()
     ratings = ratings[ratings["team"].isin(data.season_teams(matches, season))]
     ratings = ratings.reset_index(drop=True)
-    ratings.index += 1
+    # The model's ratings are on a log scale; written as "% more goals than an
+    # average club" they say the same thing in a fan's terms.
+    scored = np.exp(ratings["attack"]) - 1
+    conceded = np.exp(ratings["defence"]) - 1
+    ratio = np.exp(ratings["rating"])
 
+    def signed(value):
+        return f"{value:+.0%}".replace("-", "−")
+
+    top = ratings.iloc[0]
+    def more(value, up, down):
+        return f"{abs(value):.0%} {up if value >= 0 else down}"
+
+    basis = (f"Ratings after results up to {last:%d %B %Y}. Against an average club, "
+             f"{top.team} score {more(scored[0], 'more', 'fewer')} goals and concede "
+             f"{more(conceded[0], 'more', 'fewer')}.")
+    attack = scored.sort_values(ascending=False).index[:3]
+    defence = conceded.sort_values().index[:3]
+    columns = (board_column("Best attack", [(ratings["team"][i], signed(scored[i]))
+                                            for i in attack])
+               + board_column("Best defence", [(ratings["team"][i], signed(conceded[i]))
+                                               for i in defence]))
+    st.html(f'<section class="panel lit"><h1>{html.escape(top.team)} top the ratings</h1>'
+            f'<p>{html.escape(basis)}</p><div class="board">{columns}</div></section>')
+
+    st.header("Attack and defence")
+    pad_x = (scored.max() - scored.min()) * 0.12
+    pad_y = (conceded.max() - conceded.min()) * 0.08
+    x_range = [scored.min() - pad_x, scored.max() + pad_x]
+    y_range = [conceded.min() - pad_y, conceded.max() + pad_y]  # fewer conceded is up
     fig = go.Figure(go.Scatter(
-        x=ratings["attack"], y=ratings["defence"], text=ratings["team"],
-        mode="markers+text", textposition="top center", marker=dict(size=11, color=BLUE),
-        hovertemplate="%{text}<br>attack %{x:.2f}<br>defence %{y:.2f}<extra></extra>"))
+        x=scored, y=conceded, text=ratings["team"], mode="markers+text",
+        textposition=label_positions(ratings["team"], scored, conceded, x_range, y_range),
+        textfont=dict(size=11), cliponaxis=False, marker=dict(size=11, color=BLUE),
+        hovertemplate="%{text}<br>scores %{x:+.0%}<br>concedes %{y:+.0%}<extra></extra>"))
     fig.add_vline(x=0, line_color=MUTED, line_width=1)
     fig.add_hline(y=0, line_color=MUTED, line_width=1)
-    fig.update_xaxes(title="Attack (right = scores more)")
-    fig.update_yaxes(title="Defence (up = concedes fewer)", autorange="reversed")
+    fig.update_xaxes(title="Goals scored vs an average club", tickformat="+.0%",
+                     range=x_range)
+    fig.update_yaxes(title="Goals conceded (fewer is up)", tickformat="+.0%",
+                     range=y_range[::-1])
     st.plotly_chart(dark(fig, 560))
-    st.caption("0 is an average club. The best clubs are in the top-right corner. "
-               f"Home advantage: x{np.exp(model.home_adv):.2f} goals; rho {model.rho:.3f}.")
-    st.dataframe(ratings.round(2).rename(columns=str.capitalize), width="stretch")
+    st.caption("0 is an average club; the best clubs are in the top-right corner.")
+
+    st.header("Every club")
+    table = pd.DataFrame({"Club": ratings["team"], "Scores": scored, "Concedes": conceded,
+                          "Goal ratio": ratio})
+    st.dataframe(
+        table.style.format({"Scores": signed, "Concedes": signed, "Goal ratio": "{:.2f}"}),
+        hide_index=True, height=35 * (len(table) + 1) + 3,
+        column_config={"Club": st.column_config.Column(width=120),
+                       "Scores": st.column_config.Column(width=72),
+                       "Concedes": st.column_config.Column(width=72),
+                       "Goal ratio": st.column_config.Column(width=72)})
+    st.caption("Against an average club on neutral ground: goals scored and conceded "
+               "compared with an average club, and goals scored per goal conceded (1.00 is "
+               f"average). Home clubs score {np.exp(model.home_adv):.2f} times as many goals "
+               f"as away from home. Low-score correction (rho): {model.rho:.3f}.")
+
+
+def accuracy_message(order):
+    """The model accuracy page's main message, from the forecasters ranked best first."""
+    ours, book = "Our model", "Bookmakers"
+    if order[0] == ours:
+        return "Our model beat the bookmakers"
+    if order[0] == book and order[1] == ours:
+        return "Second only to the bookmakers"
+    return f"{order[0]} scored best"
 
 
 def page_accuracy(matches, season):
     """Backtest results and calibration."""
-    st.title("Model accuracy")
     # A season is finished when all n * (n - 1) matches are in the data.
     finished = []
     for s in sorted(matches["season"].unique()):
         n = len(data.season_teams(matches, s))
         if s >= 2018 and (matches["season"] == s).sum() == n * (n - 1):
             finished.append(int(s))
-    chosen = st.selectbox("Season to test", finished[::-1], format_func=data.season_label)
+    chosen = st.selectbox("Season tested", finished[::-1], format_func=data.season_label)
     predictions = run_backtest(VERSION, chosen)
+    # "Results + market" is the model this app uses: call it that.
+    names = {"Results + market": "Our model"}
     scores = evaluate.score_table(predictions)
+    scores["forecaster"] = scores["forecaster"].replace(names)
+    by_rps = scores.sort_values("rps")
+    by_accuracy = scores.sort_values("accuracy", ascending=False)
 
-    st.markdown(
-        f"Every one of the {len(predictions)} matches of {data.season_label(chosen)} was "
-        "predicted by models that had only seen **earlier** matches: one that learns from "
-        "results only, and the one this app uses, which learns from results and from the "
-        "goals the betting market expected. Both are compared with a naive baseline (the "
-        "league's usual home/draw/away frequencies) and with the bookmaker odds of the match "
-        "itself. The main score is the **ranked probability score**: lower is better, "
-        "and it rewards probabilities that are close to what happened.")
-    left, right = st.columns(2)
-    colours = {"Baseline": MUTED, "Results only": AQUA, "Results + market": BLUE,
+    basis = (f"All {len(predictions)} matches of {data.season_label(chosen)}, each predicted "
+             "with only the matches played before it. Our model learns from results and "
+             "from the goals the betting market expected. The score rewards chances that "
+             "are close to what happened: lower is better.")
+    columns = (board_column("Score (lower is better)",
+                            [(row.forecaster, f"{row.rps:.3f}") for row in by_rps.itertuples()])
+               + board_column("Right result picked",
+                              [(row.forecaster, f"{row.accuracy:.0%}")
+                               for row in by_accuracy.itertuples()]))
+    message = accuracy_message(list(by_rps["forecaster"]))
+    st.html(f'<section class="panel lit"><h1>{html.escape(message)}</h1>'
+            f'<p>{html.escape(basis)}</p><div class="board">{columns}</div></section>')
+    st.caption("The score is the ranked probability score (RPS). Baseline: the league's "
+               "usual home/draw/away frequencies. Bookmakers: the odds of the match itself, "
+               "which only exist a few days ahead.")
+
+    st.header("Calibration")
+    colours = {"Baseline": MUTED, "Results only": AQUA, "Our model": BLUE,
                "Bookmakers": ORANGE}
-    bars = go.Figure(go.Bar(x=scores["forecaster"], y=scores["rps"],
-                            marker_color=[colours[name] for name in scores["forecaster"]],
-                            text=scores["rps"].map("{:.4f}".format), textposition="outside"))
-    bars.update_layout(title="Ranked probability score (lower is better)")
-    bars.update_yaxes(range=[0, scores["rps"].max() * 1.2])
-    left.plotly_chart(dark(bars))
-
     curve = go.Figure()
     curve.add_scatter(x=[0, 1], y=[0, 1], mode="lines", name="Perfect",
                       line=dict(color=MUTED, dash="dash", width=1))
     for key in ("results", "model", "book"):
         bins = evaluate.calibration(predictions, key)
         bins = bins[bins["count"] >= 10]
-        name = evaluate.FORECASTERS[key]
+        name = names.get(evaluate.FORECASTERS[key], evaluate.FORECASTERS[key])
         curve.add_scatter(x=bins["predicted"], y=bins["observed"], name=name,
                           mode="lines+markers", line=dict(color=colours[name]))
-    curve.update_layout(title="Calibration", legend=dict(x=0.02, y=0.98))
-    curve.update_xaxes(title="Predicted probability", tickformat=".0%", range=[0, 1])
+    curve.update_layout(legend=dict(x=0.02, y=0.98))
+    curve.update_xaxes(title="Predicted chance", tickformat=".0%", range=[0, 1])
     curve.update_yaxes(title="How often it happened", tickformat=".0%", range=[0, 1])
-    right.plotly_chart(dark(curve))
+    st.plotly_chart(dark(curve))
+    st.caption("Points on the dashed line mean that results given, say, a 30% chance really "
+               "happened about 30% of the time.")
 
+    st.header("All scores")
     shown = scores.rename(columns={"forecaster": "Forecaster", "rps": "RPS",
                                    "log_loss": "Log loss", "brier": "Brier",
-                                   "accuracy": "Accuracy"}).set_index("Forecaster")
+                                   "accuracy": "Accuracy"})
     st.dataframe(shown.style.format({"RPS": "{:.4f}", "Log loss": "{:.4f}",
-                                     "Brier": "{:.4f}", "Accuracy": "{:.1%}"}))
+                                     "Brier": "{:.4f}", "Accuracy": "{:.1%}"}),
+                 hide_index=True)
+    st.caption("For every score but accuracy, lower is better.")
     st.markdown(
         "**How to read this.** Learning from market goals makes the model better than "
         "learning from results only, in every season since 2018/19. The bookmakers' own odds "
         "for a match are still a little better, because they also know that week's injuries "
         "and line-ups; but odds only exist for the next few days, while the model can "
-        "predict every match until the end of the season. On the calibration "
-        "chart, points on the dashed line mean that events given, say, a 30% chance really "
-        "happened about 30% of the time.")
+        "predict every match until the end of the season.")
 
 
 def page_about(matches, season):
     """How the model works, the data and the limitations."""
-    st.title("About")
-    st.markdown(f"""
-**The model.** A Dixon-Coles (1997) model. Every club has an attack and a defence strength;
-goals are Poisson distributed with
+    st.html('<section class="panel lit"><h1>Built on results and the market</h1><p>Every '
+            "club gets an attack and a defence rating, learned from its results and from "
+            "the goals the betting market expected before each match. The ratings predict "
+            "any match, and thousands of simulated seasons turn them into title, top 4 and "
+            "relegation chances.</p></section>")
 
-- home goals: `λ = exp(intercept + home_adv + attack[home] + defence[away])`
-- away goals: `μ = exp(intercept + attack[away] + defence[home])`
+    st.header("The model")
+    st.markdown("A Dixon-Coles (1997) model. Every club has an attack strength *a* and a "
+                "defence strength *d*; goals are Poisson distributed, with home goals λ and "
+                "away goals μ:")
+    st.latex(r"\lambda = e^{\,c \,+\, h \,+\, a_\text{home} \,+\, d_\text{away}}")
+    st.latex(r"\mu = e^{\,c \,+\, a_\text{away} \,+\, d_\text{home}}")
+    st.markdown("Here *c* is the intercept and *h* the home advantage. A correction τ "
+                "adjusts the low scores 0-0, 1-0, 0-1 and 1-1.")
 
-and a correction `τ` for the low scores 0-0, 1-0, 0-1 and 1-1.
+    st.header("Learning from the market")
+    st.markdown(
+        "Before every match, the home/draw/away and over/under 2.5 goals odds tell us how "
+        "many goals the betting market expected from each side. The model does not learn "
+        "from the real goals alone, but from 20% real goals + 80% market goals. A lucky 1-0 "
+        "then counts less, and the market's knowledge of injuries, transfers and line-ups "
+        "flows into the ratings. Recent matches count more (a match ten weeks old has half "
+        "the weight). These settings were chosen on the seasons 2022/23 to 2024/25 only.")
 
-**Results + market.** Before every match, the home/draw/away and over/under 2.5 goals
-odds tell us how many goals the betting market expected from each side. The model does
-not learn from the real goals alone, but from 20% real goals + 80% market goals. A lucky
-1-0 then counts less, and the market's knowledge of injuries, transfers and line-ups
-flows into the ratings. Recent matches count more (a match ten weeks old has half the
-weight). These settings were chosen on the seasons 2022/23 to 2024/25 only.
+    st.header("The season forecast")
+    st.markdown(
+        "Every remaining fixture is simulated thousands of times from the model's score "
+        "probabilities; fixtures of the coming days that already have bookmaker odds are "
+        "simulated from the market's probabilities instead. Each simulated table is ranked "
+        "with the Süper Lig tie-break rules (head-to-head first), and the percentages are "
+        "simply how often something happened.")
 
-**The forecast.** Every remaining fixture is simulated thousands of times from the model's
-score probabilities; fixtures of the coming days that already have bookmaker odds are
-simulated from the market's probabilities instead. Each simulated table is ranked with the Süper Lig tie-break rules
-(head-to-head first), and the percentages are simply how often something happened.
+    st.header("The data")
+    st.markdown(
+        f"{len(matches):,} Süper Lig matches from {matches['date'].min():%B %Y} to "
+        f"{matches['date'].max():%d %B %Y}, results and bookmaker odds from "
+        "[football-data.co.uk](https://www.football-data.co.uk/turkeym.php). The 29 matches "
+        "of 2022/23 that were awarded 3-0 after two clubs withdrew count for the table but "
+        "not for the model.")
 
-**The data.** {len(matches):,} Süper Lig matches from {matches['date'].min():%B %Y} to
-{matches['date'].max():%d %B %Y}, results and bookmaker odds from
-[football-data.co.uk](https://www.football-data.co.uk/turkeym.php). The 29 matches of
-2022/23 that were awarded 3-0 after two clubs withdrew count for the table but not for
-the model.
-
-**Limitations.** The model learns about injuries, transfers and coaching changes only
-through the odds of matches already played, so news shows up one match later than in
-the market.
-Point deductions are only applied if they are listed in `data/deductions.csv`. The ranges
-shown reflect the luck of the remaining matches, not the uncertainty about how good each
-club really is.
-""")
+    st.header("Limitations")
+    st.markdown(
+        "- The model learns about injuries, transfers and coaching changes only through the "
+        "odds of matches already played, so news shows up one match later than in the "
+        "market.\n"
+        "- Point deductions are only applied if they are listed in `data/deductions.csv`.\n"
+        "- The ranges shown reflect the luck of the remaining matches, not the uncertainty "
+        "about how good each club really is.")
 
 
 PAGES = {
