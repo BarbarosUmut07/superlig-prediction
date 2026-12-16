@@ -283,7 +283,8 @@ def page_forecast(matches, season):
         st.header("Your club")
         teams = sorted(summary["team"])
         saved = st.query_params.get("club")
-        club = st.selectbox("Your club", teams, index=teams.index(saved) if saved in teams else None,
+        club = st.selectbox("Your club", teams,
+                            index=teams.index(saved) if saved in teams else None,
                             placeholder="Choose a club", label_visibility="collapsed")
         if club:
             st.query_params["club"] = club
