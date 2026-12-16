@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-16T13:33:01+00:00",
+  "generatedAt": "2026-12-16T13:43:22+00:00",
   "title": "Design System: Süper Lig Predictor",
   "extensions": {
     "colorMeta": {
@@ -297,23 +297,23 @@
     "typographyMeta": {
       "hero": {
         "displayName": "Hero",
-        "purpose": "Main message inside a lead panel."
-      },
-      "display": {
-        "displayName": "Display",
-        "purpose": "Page title outside a panel."
-      },
-      "headline": {
-        "displayName": "Headline",
-        "purpose": "Section headings."
-      },
-      "title": {
-        "displayName": "Title",
-        "purpose": "Fixture names, panel titles."
+        "purpose": "Main message inside a lead panel, and a page title outside one."
       },
       "scoreboard": {
         "displayName": "Scoreboard",
-        "purpose": "Metric values and scoreboard chances."
+        "purpose": "Metric values and the leader of each scoreboard column."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headings, panel titles, the sidebar app name."
+      },
+      "scoreboard-minor": {
+        "displayName": "Scoreboard Minor",
+        "purpose": "The other clubs in a scoreboard column."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Fixture names."
       },
       "board-label": {
         "displayName": "Board Label",
@@ -400,8 +400,8 @@
       "kind": "card",
       "refersTo": "panel",
       "description": "A page's main message, with title and relegation contenders.",
-      "html": "<section class=\"ds-panel\"><h1>Galatasaray are favourites for the title</h1><p>Süper Lig 2026/27. Results up to 14 December 2026: 135 of 306 matches played.</p><div class=\"ds-board\"><div><h2>Title</h2><ol><li><span>Galatasaray</span><b>72%</b></li><li><span>Beşiktaş</span><b>12%</b></li><li><span>Trabzonspor</span><b>12%</b></li></ol></div><div><h2>Relegation</h2><ol><li><span>Eyüpspor</span><b>&gt;99%</b></li><li><span>Gaziantep FK</span><b>83%</b></li><li><span>Alanyaspor</span><b>36%</b></li></ol></div></div></section>",
-      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-panel{border:1px solid #3b313d;border-radius:14px;padding:32px 32px 24px;max-width:860px;background:radial-gradient(120% 90% at 50% -30%,rgba(211,49,123,.22),rgba(211,49,123,0) 60%),linear-gradient(180deg,#231b25,#1b151c);}.ds-panel h1{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:4rem;line-height:.9;text-transform:uppercase;margin:0 0 12px;}.ds-panel p{color:#c1bbc3;font-size:14px;line-height:1.6;margin:0 0 20px;}.ds-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px 40px;}.ds-board h2{font-family:'Big Shoulders Display',sans-serif;font-weight:700;font-size:1.15rem;letter-spacing:.12em;text-transform:uppercase;color:#f47faa;margin:0;padding-bottom:6px;border-bottom:1px solid #3b313d;}.ds-board ol{list-style:none;margin:0;padding:0;}.ds-board li{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid #2e2630;}.ds-board span{font-weight:600;}.ds-board b{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:1.75rem;line-height:1;font-variant-numeric:tabular-nums;}.ds-board li:first-child b{font-size:2.75rem;}.ds-board li:hover span{color:#f47faa;}"
+      "html": "<section class=\"ds-panel\"><h1>Galatasaray are title favourites</h1><p>Süper Lig 2026/27. Results up to 14 December 2026: 135 of 306 matches played.</p><div class=\"ds-board\"><div><h2>Title</h2><ol><li><span>Galatasaray</span><b>72%</b></li><li><span>Beşiktaş</span><b>12%</b></li><li><span>Trabzonspor</span><b>12%</b></li></ol></div><div><h2>Relegation</h2><ol><li><span>Eyüpspor</span><b>&gt;99%</b></li><li><span>Gaziantep FK</span><b>83%</b></li><li><span>Alanyaspor</span><b>36%</b></li></ol></div></div></section>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-panel{border:1px solid #3b313d;border-radius:14px;padding:32px 32px 24px;max-width:860px;background:radial-gradient(120% 90% at 50% -30%,rgba(211,49,123,.22),rgba(211,49,123,0) 60%),linear-gradient(180deg,#231b25,#1b151c);}.ds-panel h1{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:3.25rem;line-height:1;text-transform:uppercase;margin:0 0 12px;}.ds-panel p{color:#c1bbc3;font-size:16px;line-height:1.6;margin:0 0 20px;max-width:68ch;}.ds-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px 40px;}.ds-board h2{font-family:'Big Shoulders Display',sans-serif;font-weight:700;font-size:1.125rem;letter-spacing:.12em;text-transform:uppercase;color:#f47faa;margin:0;padding-bottom:6px;border-bottom:1px solid #3b313d;}.ds-board ol{list-style:none;margin:0;padding:0;}.ds-board li{display:flex;justify-content:space-between;align-items:baseline;padding:7px 0;border-bottom:1px solid #2e2630;}.ds-board span{font-weight:600;}.ds-board b{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:1.625rem;line-height:1;font-variant-numeric:tabular-nums;}.ds-board li:first-child b{font-size:2.5rem;}.ds-board li:hover span{color:#f47faa;}"
     },
     {
       "name": "Panel",
@@ -409,7 +409,7 @@
       "refersTo": "panel",
       "description": "Empty states and notices.",
       "html": "<section class=\"ds-note\"><div class=\"ds-note-title\">No fixtures listed yet</div><p>Upcoming Süper Lig fixtures usually appear a few days before the next matchweek, together with their odds.</p></section>",
-      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-note{border:1px solid #3b313d;border-radius:14px;padding:32px;max-width:720px;background:linear-gradient(180deg,#231b25,#1b151c);}.ds-note-title{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:2rem;line-height:1;text-transform:uppercase;margin-bottom:12px;}.ds-note p{margin:0;color:#c1bbc3;font-size:14px;line-height:1.6;}"
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-note{border:1px solid #3b313d;border-radius:14px;padding:32px;max-width:720px;background:linear-gradient(180deg,#231b25,#1b151c);}.ds-note-title{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:1.875rem;line-height:1.05;text-transform:uppercase;margin-bottom:12px;}.ds-note p{margin:0;color:#c1bbc3;font-size:16px;line-height:1.6;}"
     },
     {
       "name": "Metric tile",
@@ -417,7 +417,7 @@
       "refersTo": "metric-tile",
       "description": "Scoreboard number with an uppercase flare label.",
       "html": "<div class=\"ds-metrics\"><div><span>Title</span><b>12%</b></div><div><span>Top 4</span><b>93%</b></div><div><span>Relegation</span><b><i>&lt;</i>1%</b></div><div><span>Expected points</span><b>70</b></div></div>",
-      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-metrics{display:flex;flex-wrap:wrap;gap:24px;}.ds-metrics div{width:140px;display:flex;flex-direction:column;gap:4px;}.ds-metrics span{color:#f47faa;text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;font-weight:600;}.ds-metrics b{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:3.25rem;line-height:1;font-variant-numeric:tabular-nums;}.ds-metrics i{font-style:normal;font-family:'Source Sans',sans-serif;font-weight:600;}"
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-metrics{display:flex;flex-wrap:wrap;gap:24px;}.ds-metrics div{width:140px;display:flex;flex-direction:column;gap:4px;}.ds-metrics span{color:#f47faa;text-transform:uppercase;letter-spacing:.08em;font-size:.8rem;font-weight:600;}.ds-metrics b{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:2.5rem;line-height:1;font-variant-numeric:tabular-nums;}.ds-metrics i{font-style:normal;font-family:'Source Sans',sans-serif;font-weight:600;}"
     },
     {
       "name": "Section heading",
@@ -425,7 +425,15 @@
       "refersTo": "headline",
       "description": "Uppercase terrace-signage section heading.",
       "html": "<h2 class=\"ds-h2\">Projected table</h2>",
-      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-h2{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:2.25rem;line-height:1.1;text-transform:uppercase;letter-spacing:.01em;margin:0;}"
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-h2{font-family:'Big Shoulders Display',sans-serif;font-weight:800;font-size:1.875rem;line-height:1.05;text-transform:uppercase;letter-spacing:.01em;margin:0;}"
+    },
+    {
+      "name": "Page menu",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Top bar of pages: open page in chalk with a flare underline.",
+      "html": "<nav class=\"ds-nav\"><a aria-current=\"page\" href=\"#\">Season forecast</a><a href=\"#\">Next matchweek</a><a href=\"#\">Match predictor</a><a href=\"#\">Club ratings</a><a href=\"#\">Model accuracy</a><a href=\"#\">About</a></nav>",
+      "css": "@font-face{font-family:'Big Shoulders Display';font-weight:100 900;src:url('/app/static/fonts/big-shoulders-display-latin.woff2') format('woff2');unicode-range:U+0000-003B,U+003D,U+003F-00FF;}:host{font-family:'Source Sans','Source Sans 3',sans-serif;color:#f0efec;}.ds-nav{display:flex;gap:4px;background:#1b151c;border-bottom:1px solid #3b313d;padding:10px 16px 0;}.ds-nav a{display:flex;align-items:center;min-height:40px;padding:0 12px;color:#c1bbc3;text-decoration:none;font-size:14px;}.ds-nav a:hover{color:#f0efec;background:rgba(240,239,236,.06);}.ds-nav a:focus-visible{outline:2px solid #f47faa;outline-offset:2px;}.ds-nav a[aria-current=page]{color:#f0efec;font-weight:600;box-shadow:inset 0 -3px 0 #d3317b;}"
     },
     {
       "name": "Select box",

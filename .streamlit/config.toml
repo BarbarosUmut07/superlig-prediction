@@ -15,7 +15,7 @@ dataframeBorderColor = "#3b313d"
 dataframeHeaderBackgroundColor = "#1b151c"
 linkColor = "#f47faa"
 headingFont = "Big Shoulders Display, Source Sans, sans-serif"
-headingFontSizes = ["3.75rem", "2.25rem", "1.5rem"]
+headingFontSizes = ["3.25rem", "1.875rem", "1.375rem"]
 headingFontWeights = [800, 800, 700]
 
 [[theme.fontFaces]]

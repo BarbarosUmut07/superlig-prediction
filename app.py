@@ -155,20 +155,68 @@ def heatmap(values, x, y, x_title, y_title, height):
 # signs out of its unicode range and they come from Source Sans.)
 STYLE = """
 <style>
-[data-testid="stHeading"] h1, [data-testid="stHeading"] h2 {
+/* Type roles, largest to smallest. Each shrinks with the screen and stops at a
+   fixed size on wide screens; the steps stay about 1.3 to 1.4 apart. */
+:root {
+  --type-hero: clamp(1.75rem, 0.9rem + 4.2vw, 3.25rem);         /* 28 to 52px */
+  --type-number: clamp(1.375rem, 0.95rem + 2.1vw, 2.5rem);      /* 22 to 40px */
+  --type-section: clamp(1.25rem, 0.95rem + 1.3vw, 1.875rem);    /* 20 to 30px */
+  --type-minor-number: clamp(1.125rem, 0.9rem + 0.95vw, 1.625rem); /* 18 to 26px */
+  --type-title: clamp(1.125rem, 1rem + 0.6vw, 1.5rem);          /* 18 to 24px */
+}
+[data-testid="stHeading"] h1, [data-testid="stHeading"] h2, [data-testid="stHeading"] h3 {
   text-transform: uppercase; letter-spacing: 0.01em; text-wrap: balance;
 }
-[data-testid="stHeading"] h1 { line-height: 0.95; }
+[data-testid="stHeading"] h1 { font-size: var(--type-hero); line-height: 1; }
+[data-testid="stHeading"] h2 { font-size: var(--type-section); line-height: 1.05; }
+[data-testid="stHeading"] h3 { font-size: var(--type-title); line-height: 1.1; }
+/* The app's name in the sidebar is a label, not the page's message. */
+[data-testid="stSidebar"] [data-testid="stHeading"] h1 {
+  font-size: var(--type-section); line-height: 1.05;
+}
 [data-testid="stMetricLabel"] p {
   color: #f47faa; text-transform: uppercase; letter-spacing: 0.08em;
   font-size: 0.8rem; font-weight: 600;
 }
 [data-testid="stMetricValue"] {
   font-family: "Big Shoulders Display", sans-serif; font-weight: 800;
-  font-size: 3.25rem; line-height: 1; font-variant-numeric: tabular-nums;
+  font-size: var(--type-number); line-height: 1; font-variant-numeric: tabular-nums;
 }
+
+/* Page menu. The header gets its own surface; the open page is chalk with a
+   flare underline, the others chalk-soft (10:1 on the header), never faded. */
+header[data-testid="stHeader"] { background: #1b151c; border-bottom: 1px solid #3b313d; }
+[data-testid="stTopNavLink"] {
+  min-height: 40px; padding: 0 0.75rem; border-radius: 0; background: transparent;
+}
+[data-testid="stTopNavLink"], [data-testid="stTopNavLink"] * { color: #c1bbc3; }
+[data-testid="stTopNavLink"]:hover { background: rgba(240, 239, 236, 0.06); }
+[data-testid="stTopNavLink"]:hover * { color: #f0efec; }
+[data-testid="stTopNavLink"][aria-current="page"] {
+  background: transparent; box-shadow: inset 0 -3px 0 #d3317b;
+}
+[data-testid="stTopNavLink"][aria-current="page"],
+[data-testid="stTopNavLink"][aria-current="page"] * { color: #f0efec; font-weight: 600; }
+[data-testid="stTopNavLink"]:focus-visible, [data-testid="stSidebarNavLink"]:focus-visible,
+[data-testid="stExpandSidebarButton"]:focus-visible {
+  outline: 2px solid #f47faa; outline-offset: 2px;
+}
+/* On a phone the menu folds into the sidebar: big enough to tap, and the
+   open page is filled with the flare. */
+[data-testid="stSidebarNavLink"] { min-height: 44px; border: 1px solid transparent; }
+[data-testid="stSidebarNavLink"], [data-testid="stSidebarNavLink"] * {
+  color: #c1bbc3; font-size: 1rem;
+}
+[data-testid="stSidebarNavLink"][aria-current="page"] {
+  background: rgba(211, 49, 123, 0.2); border-color: rgba(211, 49, 123, 0.6);
+}
+[data-testid="stSidebarNavLink"][aria-current="page"],
+[data-testid="stSidebarNavLink"][aria-current="page"] * { color: #f0efec; font-weight: 600; }
+[data-testid="stExpandSidebarButton"] { min-width: 44px; min-height: 44px; }
+
 .panel {
-  border: 1px solid #3b313d; border-radius: 14px; padding: 2rem 2rem 1.5rem;
+  border: 1px solid #3b313d; border-radius: 14px;
+  padding: clamp(1.25rem, 3vw, 2rem) clamp(1.25rem, 3vw, 2rem) clamp(1rem, 2.5vw, 1.5rem);
   background: linear-gradient(180deg, #231b25, #1b151c); color: #f0efec;
 }
 .panel.lit {
@@ -180,16 +228,16 @@ STYLE = """
   text-transform: uppercase; text-wrap: balance; letter-spacing: 0.005em;
   margin: 0 0 0.75rem; padding: 0;
 }
-.panel h1 { font-size: clamp(2.75rem, 7vw, 5rem); line-height: 0.9; }
-.panel .panel-title { font-size: 2rem; line-height: 1; }
-.panel p { color: #c1bbc3; font-size: 0.9rem; line-height: 1.6; margin: 0 0 1.25rem;
-           max-width: 72ch; text-wrap: pretty; }
+.panel h1 { font-size: var(--type-hero); line-height: 1; }
+.panel .panel-title { font-size: var(--type-section); line-height: 1.05; }
+.panel p { color: #c1bbc3; font-size: 1rem; line-height: 1.6; margin: 0 0 1.25rem;
+           max-width: 68ch; text-wrap: pretty; }
 .panel p:last-child { margin-bottom: 0; }
 .panel strong, .panel em { color: #f0efec; }
 .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
          gap: 1.25rem 2.5rem; }
 .board h2 {
-  font-family: "Big Shoulders Display", sans-serif; font-weight: 700; font-size: 1.15rem;
+  font-family: "Big Shoulders Display", sans-serif; font-weight: 700; font-size: 1.125rem;
   letter-spacing: 0.12em; text-transform: uppercase; color: #f47faa;
   margin: 0; padding: 0 0 0.4rem; border-bottom: 1px solid #3b313d;
 }
@@ -198,10 +246,23 @@ STYLE = """
             gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid #2e2630; }
 .board .club { font-weight: 600; }
 .board .chance { font-family: "Big Shoulders Display", sans-serif; font-weight: 800;
-                 font-size: 1.75rem; line-height: 1; font-variant-numeric: tabular-nums; }
-.board li:first-child .chance { font-size: 2.75rem; }
+                 font-size: var(--type-minor-number); line-height: 1;
+                 font-variant-numeric: tabular-nums; }
+.board li:first-child .chance { font-size: var(--type-number); }
 </style>
 """
+
+
+def menu_button_style(title):
+    """CSS that writes the open page's name beside the phone's menu button."""
+    name = title.replace("\\", "").replace('"', "")
+    return ("@media (max-width: 767px) {"
+            '[data-testid="stExpandSidebarButton"] { width: auto; gap: 0.5rem;'
+            " padding: 0 0.75rem 0 0.5rem; border: 1px solid #3b313d; }"
+            f'[data-testid="stExpandSidebarButton"]::after {{ content: "{name}";'
+            " color: #f0efec; font-family: 'Big Shoulders Display', sans-serif;"
+            " font-weight: 700; font-size: 1.125rem; letter-spacing: 0.06em;"
+            " text-transform: uppercase; white-space: nowrap; }}")
 
 
 def panel(title, text, lit=False):
@@ -236,9 +297,9 @@ def headline(summary, finished):
         down = [(team, "Down") for team in by_drop["team"][:RELEGATION]]
         return (f"{leader.team} are champions", [(leader.team, "Champions")], down)
     if leader.champion > 0.99:
-        message = f"{leader.team} are almost certain to win the title"
+        message = f"{leader.team} are all but champions"
     elif leader.champion >= 0.5:
-        message = f"{leader.team} are favourites for the title"
+        message = f"{leader.team} are title favourites"
     else:
         message = "The title race is open"
     contenders = by_title[by_title["champion"] >= 0.01][:3]
@@ -638,12 +699,14 @@ def main():
     season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label))
     st.sidebar.caption(f"Results up to {matches['date'].max():%d %B %Y}. "
                        "New results are added automatically every hour.")
-    # Pages in a bar at the top, so they stay visible on a phone, where the
-    # sidebar starts collapsed.
+    # Pages in a bar at the top. On a phone Streamlit folds the bar into the
+    # sidebar, so the sidebar button then names the open page.
     pages = [st.Page(lambda draw=draw: draw(matches, season), title=title,
                      url_path=title.lower().replace(" ", "-"), default=number == 0)
              for number, (title, draw) in enumerate(PAGES.items())]
-    st.navigation(pages, position="top").run()
+    page = st.navigation(pages, position="top")
+    st.html(f"<style>{menu_button_style(page.title)}</style>")
+    page.run()
 
 
 main()

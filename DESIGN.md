@@ -22,36 +22,36 @@ colors:
 typography:
   hero:
     fontFamily: "Big Shoulders Display, Source Sans, sans-serif"
-    fontSize: "clamp(2.75rem, 7vw, 5rem)"
+    fontSize: "clamp(1.75rem, 0.9rem + 4.2vw, 3.25rem)"
     fontWeight: 800
-    lineHeight: 0.9
+    lineHeight: 1
     letterSpacing: "0.005em"
-  display:
-    fontFamily: "Big Shoulders Display, Source Sans, sans-serif"
-    fontSize: "3.75rem"
-    fontWeight: 800
-    lineHeight: 0.95
-    letterSpacing: "0.01em"
-  headline:
-    fontFamily: "Big Shoulders Display, Source Sans, sans-serif"
-    fontSize: "2.25rem"
-    fontWeight: 800
-    lineHeight: 1.1
-    letterSpacing: "0.01em"
-  title:
-    fontFamily: "Big Shoulders Display, Source Sans, sans-serif"
-    fontSize: "1.5rem"
-    fontWeight: 700
-    lineHeight: 1.1
   scoreboard:
     fontFamily: "Big Shoulders Display, Source Sans, sans-serif"
-    fontSize: "3.25rem"
+    fontSize: "clamp(1.375rem, 0.95rem + 2.1vw, 2.5rem)"
     fontWeight: 800
     lineHeight: 1
     fontFeature: "tnum"
+  headline:
+    fontFamily: "Big Shoulders Display, Source Sans, sans-serif"
+    fontSize: "clamp(1.25rem, 0.95rem + 1.3vw, 1.875rem)"
+    fontWeight: 800
+    lineHeight: 1.05
+    letterSpacing: "0.01em"
+  scoreboard-minor:
+    fontFamily: "Big Shoulders Display, Source Sans, sans-serif"
+    fontSize: "clamp(1.125rem, 0.9rem + 0.95vw, 1.625rem)"
+    fontWeight: 800
+    lineHeight: 1
+    fontFeature: "tnum"
+  title:
+    fontFamily: "Big Shoulders Display, Source Sans, sans-serif"
+    fontSize: "clamp(1.125rem, 1rem + 0.6vw, 1.5rem)"
+    fontWeight: 700
+    lineHeight: 1.1
   board-label:
     fontFamily: "Big Shoulders Display, Source Sans, sans-serif"
-    fontSize: "1.15rem"
+    fontSize: "1.125rem"
     fontWeight: 700
     letterSpacing: "0.12em"
   body:
@@ -166,14 +166,16 @@ A plum-black night under floodlights, chalk text, one flare of magenta for the a
 Big Shoulders draws `<` and `>` like `≤` and `≥`, so its unicode range in `.streamlit/config.toml` leaves those two signs out and they come from Source Sans: `<1%` and `>99%` always read correctly.
 
 ### Hierarchy
-- **Hero** (800, clamp 2.75–5rem, 0.9, uppercase): the main message inside a page's lead panel ("Galatasaray are favourites for the title").
-- **Display** (800, 3.75rem, 0.95, uppercase): a page title outside a panel ("Next matchweek" when there are no fixtures).
-- **Headline** (800, 2.25rem, uppercase): section headings ("Your club", "Projected table").
-- **Title** (700, 1.5rem): fixture names on match cards, panel titles at 2rem.
-- **Scoreboard** (800, 3.25rem metric values; 2.75rem for the leader and 1.75rem for the rest of a scoreboard column; tabular figures): big chances and expected points.
-- **Board label** (700, 1.15rem, 0.12em tracking, uppercase, Flare Text): the scoreboard column labels.
+Four steps, largest first: the main message, the big numbers, section headings, body text. Each step is about 1.3 times the next on a wide screen. Every size shrinks with the screen between a phone and a fixed desktop maximum (CSS variables `--type-*` in `app.py`), so the order holds at every width.
+
+- **Hero** (800, 28px on a 320px phone, 31px at 390px, 52px on desktop; 1.0 line height; uppercase): the main message inside a page's lead panel ("Galatasaray are title favourites"), and a page title outside a panel ("Next matchweek" when there are no fixtures). Never more than two lines on a phone of 320px or wider, even with the longest club name; the headline copy is kept short to make that true.
+- **Scoreboard** (800, 22–40px, tabular figures): metric values and the leader in each scoreboard column.
+- **Headline** (800, 20–30px, uppercase): section headings ("Your club", "Projected table"), panel titles, and the app name in the sidebar.
+- **Scoreboard minor** (800, 18–26px, tabular figures): the other clubs in a scoreboard column.
+- **Title** (700, 18–24px): fixture names on match cards.
+- **Board label** (700, 1.125rem, 0.12em tracking, uppercase, Flare Text): the scoreboard column labels.
 - **Metric label** (Source Sans 600, 0.8rem, 0.08em tracking, uppercase, Flare Text): labels above metric values.
-- **Body** (400, 16px, 1.6): explanatory paragraphs; inside panels 0.9rem in Chalk Soft, at most 72 characters a line.
+- **Body** (400, 16px, 1.6): explanatory paragraphs, in Chalk Soft inside panels, at most 68 characters a line.
 - **Label** (400, 14px, 1.6): widget labels, table cells, captions and the sidebar footnote; captions render in a muted tone.
 
 Image charts use 10px base text, 12px bold for the value written on a bar.
@@ -197,7 +199,7 @@ Gently rounded corners: 8px on inputs, tables and cards (Streamlit defaults), 14
 
 ## Components
 
-**Navigation.** The six pages as links in a top bar (`st.navigation(position="top")`); the current page sits on a pill. On a phone the links move into the sidebar. The sidebar keeps the app name (in Big Shoulders), the season select box and a muted caption saying when results were last added.
+**Navigation.** The six pages as links in a top bar (`st.navigation(position="top")`). The bar sits on Stand with a 1px Rail line below it, so it reads apart from the page. Links are 40px tall in Chalk Soft (never faded); the open page is Chalk, 600, with a 3px Terrace Flare underline. Below 768px Streamlit folds the links into the sidebar: the sidebar button then writes the open page's name beside its arrow (Big Shoulders, uppercase, at least 44px tall), and the menu rows are 44px tall with the open page filled in flare at 20% and a flare border. The sidebar keeps the app name (in Big Shoulders), the season select box and a muted caption saying when results were last added.
 
 **Lead panel.** Signature component: a 14px-radius Raised-to-Stand panel with a Rail border and the floodlight wash, holding the page's hero title, one short line on what the numbers are based on, and (on the season forecast) the scoreboard. Drawn with `st.html` and the `panel` classes in `app.py`; text is always escaped.
 
