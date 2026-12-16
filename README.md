@@ -16,7 +16,8 @@ check the model honestly against bookmakers.
 - Shows the next matchweek: what the betting market and the model expect, side by side.
 - Gives every club its own page: table position, form, title, top 4 and relegation
   chances, upcoming fixtures, position over the season, home and away record, match
-  statistics (shots, corners, cards, xG), every result and its seasons since 2015.
+  statistics (shots, corners, cards, xG), every result and its seasons since 2019/20, the first season
+  with every statistic.
 - Simulates the rest of the season 10,000 times: title, top 2, top 4 and relegation
   chances, expected points and the chance of every final position.
 - Travels back in time with `--as-of`: forecast a season from any past date and compare

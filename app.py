@@ -42,6 +42,9 @@ from predictor.charts import (AMBER, AQUA, BLUE, MUTED, ORANGE, SURFACE, TEXT,  
 from predictor.model import DixonColes  # noqa: E402
 
 APP_SIMS = 5_000      # simulations for the forecast shown in the app
+# The site shows seasons from 2019/20 on: from then the data holds every
+# statistic and kick-off time. The model still learns from every season.
+FIRST_SHOWN = 2019
 HISTORY_SIMS = 2_000  # simulations per date for the title-race line chart
 RELEGATION = 3
 
@@ -97,8 +100,9 @@ def club_positions(version, season, club):
 
 @st.cache_data
 def club_history(version, club):
-    """The club's position and record in every season since 2015."""
-    return clubs.season_history(load_matches(version), club)
+    """The club's position and record in every season the site shows."""
+    history = clubs.season_history(load_matches(version), club)
+    return history[history["season"] >= FIRST_SHOWN].reset_index(drop=True)
 
 
 @st.cache_data
@@ -1008,10 +1012,27 @@ def rgb(colour):
     return ", ".join(str(int(colour[i:i + 2], 16)) for i in (1, 3, 5))
 
 
+def mix(base, colour, share):
+    """The colour you see when `colour` lies over `base` with the given opacity."""
+    return "#" + "".join(
+        f"{round(int(base[i:i + 2], 16) * (1 - share) + int(colour[i:i + 2], 16) * share):02x}"
+        for i in (1, 3, 5))
+
+
+def strongest_glow(base, colour, most=0.6):
+    """The strongest opacity, up to `most`, at which chalk text stays easy to
+    read (contrast 4.5 or more) on `colour` laid over `base`."""
+    share = most
+    while share > 0.05 and contrast(TEXT, mix(base, colour, share)) < 4.5:
+        share -= 0.05
+    return round(share, 2)
+
+
 def club_style(primary, secondary):
-    """CSS that tints the club page with the club's colours: a glow behind the
-    page and the main panel, a stripe of both colours, and the panel's labels in
-    the club colour when it is readable on the dark panel. Text stays chalk."""
+    """CSS that paints the club page in the club's colours: a tinted page with a
+    strong glow at the top and a second one in the other colour, a lit main
+    panel, a stripe of both colours, and the panel's labels in the club colour
+    when it is readable. Every glow is kept dark enough for chalk text."""
     def visible(colour):
         # A dark colour does not show on the dark page: a dark but clear colour
         # (navy, claret) is lightened, black or dark grey is skipped.
@@ -1028,21 +1049,30 @@ def club_style(primary, secondary):
     other = shown[1] if len(shown) > 1 else glow
     label = next((c for c in (primary, secondary) if contrast(c, "#1b151c") >= 4.5),
                  "#c1bbc3")
+    page = mix("#120d13", glow, 0.10)
+    top = strongest_glow(page, glow)
+    corner = min(strongest_glow(page, other), 0.35)
+    panel = strongest_glow("#1b151c", glow)
     return f"""<style>
+[data-testid="stMain"], [data-testid="stHeader"] {{ background-color: {page}; }}
 [data-testid="stMain"] {{
   background:
-    radial-gradient(90% 55% at 50% 0%, rgba({rgb(glow)}, 0.24), rgba({rgb(glow)}, 0) 70%),
-    radial-gradient(60% 40% at 100% 100%, rgba({rgb(other)}, 0.10), rgba({rgb(other)}, 0) 70%),
-    #120d13;
+    radial-gradient(110% 70% at 50% 0%, rgba({rgb(glow)}, {top}), rgba({rgb(glow)}, 0) 72%),
+    radial-gradient(70% 55% at 100% 100%, rgba({rgb(other)}, {corner}),
+                    rgba({rgb(other)}, 0) 72%),
+    radial-gradient(60% 45% at 0% 60%, rgba({rgb(other)}, {corner / 2}),
+                    rgba({rgb(other)}, 0) 72%),
+    {page};
   background-attachment: fixed;
 }}
 .panel.lit.club {{
-  border-color: rgba({rgb(glow)}, 0.45);
-  background: radial-gradient(120% 90% at 50% -30%, rgba({rgb(glow)}, 0.40),
-              rgba({rgb(glow)}, 0) 62%), linear-gradient(180deg, #231b25, #1b151c);
+  border-color: rgba({rgb(glow)}, 0.7);
+  box-shadow: 0 0 40px rgba({rgb(glow)}, 0.18);
+  background: radial-gradient(130% 100% at 50% -30%, rgba({rgb(glow)}, {panel}),
+              rgba({rgb(glow)}, 0) 70%), linear-gradient(180deg, #231b25, #1b151c);
 }}
 .panel.club .stripe {{
-  height: 6px; border-radius: 3px; margin: 0 0 1.1rem; max-width: 160px;
+  height: 8px; border-radius: 4px; margin: 0 0 1.1rem; max-width: 200px;
   background: linear-gradient(90deg, {primary} 0 50%, {secondary} 50% 100%);
   box-shadow: 0 0 0 1px rgba(240, 239, 236, 0.18);
 }}
@@ -1235,7 +1265,7 @@ def page_club(matches, season):
 
     history = club_history(VERSION, club)
     if len(history) > 1:
-        st.header("Since 2015")
+        st.header(f"Since {data.season_label(FIRST_SHOWN)}")
         fig = go.Figure(go.Scatter(
             x=[data.season_label(s) for s in history["season"]], y=history["position"],
             mode="lines+markers+text", text=[ordinal(p) for p in history["position"]],
@@ -1257,8 +1287,8 @@ def page_club(matches, season):
             "Points": history["points"]}).iloc[::-1]
         st.dataframe(seasons, hide_index=True, width="stretch",
                      height=35 * (len(seasons) + 1) + 3)
-        st.caption("Seasons in our data, which starts in 2015/16. Missing seasons were "
-                   "played outside the Süper Lig.")
+        st.caption(f"Seasons since {data.season_label(FIRST_SHOWN)}, the first with every "
+                   "statistic. Missing seasons were played outside the Süper Lig.")
 
 
 # Filled in main(): the page objects, so a page can link to another one.
@@ -1279,7 +1309,7 @@ def main():
     """Draw the sidebar and the chosen page."""
     st.html(STYLE)
     matches = load_matches(VERSION)
-    seasons = sorted(matches["season"].unique(), reverse=True)
+    seasons = sorted((s for s in matches["season"].unique() if s >= FIRST_SHOWN), reverse=True)
     st.sidebar.title("Süper Lig Predictor")
     season = int(st.sidebar.selectbox("Season", seasons, format_func=data.season_label))
     st.sidebar.caption(f"Results up to {matches['date'].max():%d %B %Y}. "
