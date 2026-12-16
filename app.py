@@ -4,6 +4,7 @@ Run with:  streamlit run app.py
 """
 
 import hashlib
+import html
 import importlib
 from datetime import timedelta
 from pathlib import Path
@@ -36,7 +37,7 @@ if getattr(predictor, "loaded_version", None) != code_version():
         importlib.reload(module)
     predictor.loaded_version = code_version()
 
-from predictor.charts import (AMBER, AQUA, BLUE, MUTED, ORANGE, ROSE, TEXT,  # noqa: E402
+from predictor.charts import (AMBER, AQUA, BLUE, MUTED, ORANGE, SURFACE, TEXT,  # noqa: E402
                               TEXT_SOFT, VIOLET, percent)
 from predictor.model import DixonColes  # noqa: E402
 
@@ -130,7 +131,7 @@ def dark(fig, height=420):
     """Apply the shared dark look to a plotly figure."""
     fig.update_layout(template="plotly_dark", height=height, paper_bgcolor="rgba(0,0,0,0)",
                       plot_bgcolor="rgba(0,0,0,0)", margin=dict(l=10, r=10, t=40, b=10),
-                      colorway=[BLUE, ORANGE, AQUA, AMBER, ROSE, VIOLET])
+                      colorway=[BLUE, ORANGE, AQUA, AMBER, VIOLET, TEXT_SOFT])
     return fig
 
 
@@ -139,30 +140,101 @@ def heatmap(values, x, y, x_title, y_title, height):
     text = [[f"{p:.0%}" if p >= 0.005 else "" for p in row] for row in np.round(values, 2)]
     fig = go.Figure(go.Heatmap(
         z=values, x=x, y=y, text=text, texttemplate="%{text}", showscale=False,
-        textfont=dict(color="#f0efec"),
-        colorscale=[[0, "#1a1a19"], [0.5, "#104281"], [1, BLUE]],
+        textfont=dict(color=TEXT),
+        colorscale=[[0, SURFACE], [0.5, "#104281"], [1, BLUE]],
         hovertemplate="%{y}, %{x}: %{z:.1%}<extra></extra>"))
     fig.update_xaxes(title=x_title, side="top", type="category")
     fig.update_yaxes(title=y_title, autorange="reversed", type="category")
     return dark(fig, height)
 
 
+# --- look ------------------------------------------------------------------------
+# Colours and fonts come from .streamlit/config.toml. This adds what the theme
+# cannot set: the scoreboard numbers, the uppercase headings and the panels.
+# (Big Shoulders draws < and > like ≤ and ≥, so config.toml leaves those two
+# signs out of its unicode range and they come from Source Sans.)
+STYLE = """
+<style>
+[data-testid="stHeading"] h1, [data-testid="stHeading"] h2 {
+  text-transform: uppercase; letter-spacing: 0.01em; text-wrap: balance;
+}
+[data-testid="stHeading"] h1 { line-height: 0.95; }
+[data-testid="stMetricLabel"] p {
+  color: #f47faa; text-transform: uppercase; letter-spacing: 0.08em;
+  font-size: 0.8rem; font-weight: 600;
+}
+[data-testid="stMetricValue"] {
+  font-family: "Big Shoulders Display", sans-serif; font-weight: 800;
+  font-size: 3.25rem; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.panel {
+  border: 1px solid #3b313d; border-radius: 14px; padding: 2rem 2rem 1.5rem;
+  background: linear-gradient(180deg, #231b25, #1b151c); color: #f0efec;
+}
+.panel.lit {
+  background: radial-gradient(120% 90% at 50% -30%, rgba(211, 49, 123, 0.22),
+              rgba(211, 49, 123, 0) 60%), linear-gradient(180deg, #231b25, #1b151c);
+}
+.panel h1, .panel .panel-title {
+  font-family: "Big Shoulders Display", sans-serif; font-weight: 800; color: #f0efec;
+  text-transform: uppercase; text-wrap: balance; letter-spacing: 0.005em;
+  margin: 0 0 0.75rem; padding: 0;
+}
+.panel h1 { font-size: clamp(2.75rem, 7vw, 5rem); line-height: 0.9; }
+.panel .panel-title { font-size: 2rem; line-height: 1; }
+.panel p { color: #c1bbc3; font-size: 0.9rem; line-height: 1.6; margin: 0 0 1.25rem;
+           max-width: 72ch; text-wrap: pretty; }
+.panel p:last-child { margin-bottom: 0; }
+.panel strong, .panel em { color: #f0efec; }
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+         gap: 1.25rem 2.5rem; }
+.board h2 {
+  font-family: "Big Shoulders Display", sans-serif; font-weight: 700; font-size: 1.15rem;
+  letter-spacing: 0.12em; text-transform: uppercase; color: #f47faa;
+  margin: 0; padding: 0 0 0.4rem; border-bottom: 1px solid #3b313d;
+}
+.board ol { list-style: none; margin: 0; padding: 0; }
+.board li { display: flex; justify-content: space-between; align-items: baseline;
+            gap: 1rem; padding: 0.45rem 0; border-bottom: 1px solid #2e2630; }
+.board .club { font-weight: 600; }
+.board .chance { font-family: "Big Shoulders Display", sans-serif; font-weight: 800;
+                 font-size: 1.75rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.board li:first-child .chance { font-size: 2.75rem; }
+</style>
+"""
+
+
+def panel(title, text, lit=False):
+    """A raised panel with a display-type title and a short explanation."""
+    st.html(f'<section class="panel{" lit" if lit else ""}">'
+            f'<div class="panel-title" role="heading" aria-level="2">{html.escape(title)}</div>'
+            f"<p>{html.escape(text)}</p></section>")
+
+
+def board_column(label, rows):
+    """One column of the scoreboard: a label and clubs with their chance."""
+    items = "".join(f'<li><span class="club">{html.escape(team)}</span>'
+                    f'<span class="chance">{html.escape(value)}</span></li>'
+                    for team, value in rows)
+    return f"<div><h2>{html.escape(label)}</h2><ol>{items}</ol></div>"
+
+
 # --- pages -------------------------------------------------------------------
 
 # Lines in the title race: the reader's club in chalk, the others in colours that
 # never mean the model (blue) or the market (orange).
-RACE_COLOURS = [AMBER, VIOLET, ROSE, TEXT_SOFT, AQUA, MUTED]
+RACE_COLOURS = [AMBER, VIOLET, TEXT_SOFT, AQUA, MUTED]
 PROBABILITIES = ["Title", "Top 4", "Relegation"]
 
 
 def headline(summary, finished):
-    """Return the page's main message and two lines on the title and relegation."""
+    """Return the page's main message and the scoreboard's two columns."""
     by_title = summary.sort_values("champion", ascending=False)
     by_drop = summary.sort_values("relegation", ascending=False)
     leader = by_title.iloc[0]
     if finished:
-        down = ", ".join(by_drop["team"][:RELEGATION])
-        return f"{leader.team} are champions", f"**Relegated:** {down}", ""
+        down = [(team, "Down") for team in by_drop["team"][:RELEGATION]]
+        return (f"{leader.team} are champions", [(leader.team, "Champions")], down)
     if leader.champion > 0.99:
         message = f"{leader.team} are almost certain to win the title"
     elif leader.champion >= 0.5:
@@ -170,10 +242,10 @@ def headline(summary, finished):
     else:
         message = "The title race is open"
     contenders = by_title[by_title["champion"] >= 0.01][:3]
-    title = " · ".join(f"{row.team} {percent(row.champion)}" for row in contenders.itertuples())
     danger = by_drop[by_drop["relegation"] >= 0.01][:RELEGATION]
-    drop = " · ".join(f"{row.team} {percent(row.relegation)}" for row in danger.itertuples())
-    return message, f"**Title:** {title}", f"**Relegation:** {drop}" if drop else ""
+    return (message,
+            [(row.team, percent(row.champion)) for row in contenders.itertuples()],
+            [(row.team, percent(row.relegation)) for row in danger.itertuples()])
 
 
 def club_panel(summary, position_probs, club):
@@ -263,8 +335,7 @@ def page_forecast(matches, season):
     total = len(summary) * (len(summary) - 1)
 
     with page:
-        message, title_line, drop_line = headline(summary, finished=played == total)
-        st.title(message)
+        message, contenders, danger = headline(summary, finished=played == total)
         basis = f"Süper Lig {data.season_label(season)}. "
         if played:
             basis += f"Results up to {known['date'].max():%d %B %Y}: "
@@ -273,11 +344,15 @@ def page_forecast(matches, season):
             basis += f", the other {total - played} simulated {APP_SIMS:,} times"
             if today:
                 basis += " (matches with bookmaker odds use the market's chances)"
-        st.caption(basis + ".")
-        st.markdown(f"{title_line}  \n{drop_line}")
+        columns = board_column("Title", contenders)
+        if danger:
+            columns += board_column("Relegation", danger)
+        st.html(f'<section class="panel lit"><h1>{html.escape(message)}</h1>'
+                f'<p>{html.escape(basis)}.</p><div class="board">{columns}</div></section>')
 
         if not today:
-            st.info(f"This is the forecast as it stood on {as_of:%d %B %Y}.")
+            panel(f"As it stood on {as_of:%d %B %Y}",
+                  "This forecast only uses matches played before that date.")
             st.button("Back to today", on_click=lambda: st.session_state.update({key: last_day}))
 
         st.header("Your club")
@@ -321,11 +396,12 @@ def page_forecast(matches, season):
 
 def page_next(matches, season):
     """Upcoming fixtures: what the betting market and the model expect."""
-    st.title("Next matchweek")
     fixtures = load_fixtures(VERSION)
     if fixtures.empty:
-        st.info("No upcoming Süper Lig fixtures are listed at the moment. They usually "
-                "appear a few days before the next matchweek.")
+        st.title("Next matchweek")
+        panel("No fixtures listed yet",
+              "Upcoming Süper Lig fixtures usually appear a few days before the next "
+              "matchweek, together with their odds. They are added here automatically.")
         return
     model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
     comparison = market.compare_fixtures(model, fixtures)
@@ -344,21 +420,26 @@ def page_next(matches, season):
         })
 
     if upcoming.empty:
-        st.info("All listed fixtures have been played. The next matchweek usually appears "
-                "a few days before it starts.")
+        st.title("Next matchweek")
+        panel("All listed fixtures are played",
+              "The next matchweek usually appears a few days before it starts.")
     else:
-        st.markdown(
-            "For matches that already have odds, the **betting market** is the best forecast "
-            "there is: in every season tested it beat the model (see *Model accuracy*), "
-            "because it knows this week's injuries and line-ups. The **model** column shows "
+        st.html(
+            '<section class="panel lit"><h1>Next matchweek</h1><p>For matches that already '
+            "have odds, the <strong>betting market</strong> is the best forecast there is: in "
+            "every season tested it beat the model (see <em>Model accuracy</em>), because it "
+            "knows this week's injuries and line-ups. The <strong>model</strong> column shows "
             "what our ratings alone would say; a big difference means the market knows "
-            "something recent that the ratings have not caught up with yet.")
+            "something recent that the ratings have not caught up with yet.</p></section>")
         st.dataframe(overview(upcoming), hide_index=True, width="stretch")
 
-        columns = st.columns(2)
+        # Two cards per row, so on a phone, where columns stack, they stay in date order.
         for number, row in enumerate(upcoming.itertuples()):
-            box = columns[number % 2]
-            box.markdown(f"**{row.home} – {row.away}** · {row.date:%a %d %b}")
+            if number % 2 == 0:
+                columns = st.columns(2)
+            box = columns[number % 2].container(border=True)
+            box.subheader(f"{row.home} – {row.away}", anchor=False)
+            box.caption(f"{row.date:%A %d %B}")
             labels = [f"{row.home} win", "Draw", f"{row.away} win"]
             fig = go.Figure()
             for who, name, colour in (("market", "Market", ORANGE), ("model", "Model", BLUE)):
@@ -374,7 +455,7 @@ def page_next(matches, season):
                         f"model {row.model_xg_h:.2f} – {row.model_xg_a:.2f}")
 
     if not played.empty:
-        st.subheader("Played, result not in yet")
+        st.header("Played, result not in yet")
         st.caption("These matches have been played, but our data source "
                    "(football-data.co.uk) adds results in batches, usually after the whole "
                    "round. They are added automatically the morning after it publishes them; "
@@ -550,6 +631,7 @@ PAGES = {
 
 def main():
     """Draw the sidebar and the chosen page."""
+    st.html(STYLE)
     matches = load_matches(VERSION)
     seasons = sorted(matches["season"].unique(), reverse=True)
     st.sidebar.title("Süper Lig Predictor")
