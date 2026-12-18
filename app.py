@@ -672,8 +672,10 @@ def page_next(matches, season):
     if fixtures.empty:
         st.title("Next matchweek")
         panel("No fixtures listed yet",
-              "Upcoming Süper Lig fixtures usually appear a few days before the next "
-              "matchweek, together with their odds. They are added here automatically.")
+              "The fixtures and their odds come from football-data.co.uk, which "
+              "publishes the weekend's matches on Friday afternoon (by 20:00 Turkish "
+              "time) and midweek matches on Tuesday (by 16:00). They appear here a "
+              "few hours later, without anyone having to do anything.")
         return
     model = fit_model(VERSION, matches["date"].max().date() + timedelta(days=1))
     comparison = market.compare_fixtures(model, fixtures)
@@ -703,7 +705,8 @@ def page_next(matches, season):
     if upcoming.empty:
         st.title("Next matchweek")
         panel("All listed fixtures are played",
-              "The next matchweek usually appears a few days before it starts.")
+              "football-data.co.uk publishes the next matchweek on Friday afternoon "
+              "(by 20:00 Turkish time), or on Tuesday for a midweek round.")
     else:
         count = len(upcoming)
         days = day_span(upcoming["date"].min(), upcoming["date"].max())

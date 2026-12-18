@@ -167,8 +167,10 @@ These count for the league table but are left out of the model fit.
 ## Automatic updates
 
 A GitHub Actions workflow ([`.github/workflows/update.yml`](.github/workflows/update.yml))
-runs every hour (GitHub skips or delays many scheduled runs, so it asks for far more than
-it needs; a run without new data commits nothing):
+runs every hour, and twice an hour on Friday afternoon and Tuesday midday, when
+football-data.co.uk uploads the next fixtures and their odds (GitHub skips or delays many
+scheduled runs, so it asks for far more than it needs; a run without new data commits
+nothing):
 
 1. `python predict.py update` downloads the current season again, adds the new results
    to `data/matches.csv` and their statistics to `data/match_stats.csv`, saves the

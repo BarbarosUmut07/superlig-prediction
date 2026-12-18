@@ -8,6 +8,11 @@ on:
     # Every hour at minute 17. GitHub skips or delays many scheduled runs, so we ask
     # for far more than we need. A run without new data commits nothing.
     - cron: "17 * * * *"
+    # football-data.co.uk uploads the weekend's fixtures on Friday afternoon (by
+    # 17:00 UK time) and midweek odds on Tuesday (by 13:00 UK time). Extra runs
+    # in those hours give GitHub more chances to fetch them soon after.
+    - cron: "7,37 15-19 * * 5"
+    - cron: "7,37 11-14 * * 2"
   workflow_dispatch:      # "Run workflow" button on the Actions tab
 
 permissions:
