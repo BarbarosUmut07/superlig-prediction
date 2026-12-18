@@ -624,11 +624,11 @@ def page_forecast(matches, season):
 
         st.header("Your club")
         teams = sorted(summary["team"], key=data.turkish_order)
-        saved = st.query_params.get("club")
-        club = st.selectbox("Your club", teams,
-                            index=teams.index(saved) if saved in teams else None,
-                            placeholder="Choose a club", label_visibility="collapsed",
-                            filter_mode=None)
+        # The address loses the club on another page: then use the copy.
+        saved = st.query_params.get("club") or st.session_state.get("saved_your_club")
+        club = club_select("Your club", teams, saved if saved in teams else None,
+                           "your_club", placeholder="Choose a club",
+                           label_visibility="collapsed")
         if club:
             st.query_params["club"] = club
             club_panel(summary, position_probs, club)
@@ -772,14 +772,27 @@ def match_message(home, away, probs):
     return "Too close to call"
 
 
+def keep_choice(key, options, default):
+    """Set the box `key` to the club picked in it before, if it is one of
+    `options`, or else to `default`. Streamlit forgets a box's choice when its
+    list of clubs changes or the box is not drawn; the copy under "saved_"
+    survives both."""
+    saved = "saved_" + key
+    if key in st.session_state:
+        st.session_state[saved] = st.session_state[key]
+    choice = st.session_state.get(saved)
+    st.session_state[key] = choice if choice in options else default
+
+
 def page_match(matches, season):
     """Pick two clubs and see the prediction."""
     teams = data.season_teams(matches, season)
+    keep_choice("home_club", teams, "Galatasaray" if "Galatasaray" in teams else teams[0])
     left, right = st.columns(2)
-    home = left.selectbox("Home club", teams, index=teams.index("Galatasaray")
-                          if "Galatasaray" in teams else 0, filter_mode=None)
+    home = left.selectbox("Home club", teams, key="home_club", filter_mode=None)
     away_options = [team for team in teams if team != home]
-    away = right.selectbox("Away club", away_options, filter_mode=None)
+    keep_choice("away_club", away_options, away_options[0])
+    away = right.selectbox("Away club", away_options, key="away_club", filter_mode=None)
 
     last = matches["date"].max().date()
     model = fit_model(VERSION, last + timedelta(days=1))
@@ -1357,6 +1370,25 @@ def statistics_table(stats, season, club):
     st.caption(note + "Source: football-data.co.uk.")
 
 
+def remember_club(key):
+    """Put the club just picked in a club box into the address, and keep a
+    copy for when the box comes back after a visit to another page."""
+    st.query_params["club"] = st.session_state[key]
+    st.session_state["saved_" + key] = st.session_state[key]
+
+
+def club_select(label, teams, club, key, **options):
+    """A box to pick a club, showing `club` (None shows the placeholder).
+
+    The box keeps a fixed key and is set through st.session_state. Giving it
+    the club as its index instead would make Streamlit see a new box whenever
+    the club changes, and then the next pick would be lost."""
+    if key not in st.session_state or st.session_state[key] != club:
+        st.session_state[key] = club
+    return st.selectbox(label, teams, key=key, on_change=remember_club, args=(key,),
+                        filter_mode=None, **options)
+
+
 def open_club():
     """Open the club picked from the list, and clear the pick for next time."""
     st.query_params["club"] = st.session_state["club_pick"]
@@ -1398,10 +1430,8 @@ def page_club(matches, season):
         return
     with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
         st.button("All clubs", type="tertiary", on_click=close_club)
-        club = st.selectbox("Club", teams, index=teams.index(saved),
-                            label_visibility="collapsed", width=220,
-                            filter_mode=None)
-    st.query_params["club"] = club
+        club = club_select("Club", teams, saved, "club_select",
+                           label_visibility="collapsed", width=220)
     colours = load_club_colours(VERSION)
     if club in colours:
         st.html(club_style(*colours[club]))
