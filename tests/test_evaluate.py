@@ -70,3 +70,11 @@ def test_calibration_bins_count_every_probability(league):
     bins = evaluate.calibration(predictions, "model")
     assert bins["count"].sum() == 3 * len(predictions)
     assert bins["observed"].between(0, 1).all()
+
+
+def test_average_rps_scores_the_mean_of_two_forecasters():
+    predictions = pd.DataFrame({"model_h": [0.6], "model_d": [0.2], "model_a": [0.2],
+                                "book_h": [0.4], "book_d": [0.4], "book_a": [0.2],
+                                "outcome": [0]})
+    expected = evaluate.rps(np.array([[0.5, 0.3, 0.2]]), np.array([0]))
+    assert evaluate.average_rps(predictions, "model", "book") == pytest.approx(expected)

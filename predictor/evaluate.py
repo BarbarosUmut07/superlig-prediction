@@ -116,6 +116,12 @@ def probs_of(predictions, forecaster):
     return predictions[[f"{forecaster}_{s}" for s in SUFFIXES]].to_numpy()
 
 
+def average_rps(predictions, first, second):
+    """RPS of the plain average of two forecasters' chances (lower is better)."""
+    average = (probs_of(predictions, first) + probs_of(predictions, second)) / 2
+    return rps(average, predictions["outcome"].to_numpy())
+
+
 def score_table(predictions):
     """Return RPS, log loss, Brier score and accuracy for every forecaster."""
     outcome = predictions["outcome"].to_numpy()
