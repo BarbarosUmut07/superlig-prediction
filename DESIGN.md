@@ -202,7 +202,7 @@ Gently rounded corners: 8px on inputs, tables and cards (Streamlit defaults), 14
 
 ## Components
 
-**Navigation.** The six pages as links in a top bar (`st.navigation(position="top")`). The bar sits on Stand with a 1px Rail line below it, so it reads apart from the page. Links are 40px tall in Chalk Soft (never faded); the open page is Chalk, 600, with a 3px Terrace Flare underline. Below 768px Streamlit folds the links into the sidebar: the sidebar button then writes the open page's name beside its arrow (Big Shoulders, uppercase, at least 44px tall), and the menu rows are 44px tall with the open page filled in flare at 20% and a flare border. The sidebar keeps the app name (in Big Shoulders), the season select box and a muted caption saying when results were last added.
+**Navigation.** The seven pages as links in a top bar (`st.navigation(position="top")`). The bar sits on Stand with a 1px Rail line below it, so it reads apart from the page. Links are 40px tall in Chalk Soft (never faded); the open page is Chalk, 600, with a 3px Terrace Flare underline. Below 768px Streamlit folds the links into the sidebar: the sidebar button then writes the open page's name beside its arrow (Big Shoulders, uppercase, at least 44px tall), and the menu rows are 44px tall with the open page filled in flare at 20% and a flare border. The sidebar keeps the app name (in Big Shoulders), the season select box and a muted caption saying when results were last added.
 
 **Lead panel.** Signature component: a 14px-radius Raised-to-Stand panel with a Rail border and the floodlight wash, holding the page's hero title, one short line on what the numbers are based on, and (on the season forecast) the scoreboard. Drawn with `st.html` and the `panel` classes in `app.py`; text is always escaped.
 
@@ -237,7 +237,8 @@ Gently rounded corners: 8px on inputs, tables and cards (Streamlit defaults), 14
 - **Do** lead each page with one panel that states its main message.
 - **Do** format probabilities with the shared `percent()` helper, so tiny and near-certain chances read `<1%` and `>99%`.
 - **Do** put a caption under each table or chart saying what it is based on and how current it is.
-- **Do** style new Plotly charts through the shared `dark()` helper and image charts through `charts.apply_theme()`.
+- **Do** style new Plotly charts through the shared `dark()` helper and draw them with `show_chart()`, which hides Plotly's tool bar; style image charts through `charts.apply_theme()`.
+- **Do** make every select box with `filter_mode=None`, so a phone does not open its keyboard over the list.
 
 ### Don't:
 - **Don't** add a light theme or light-background charts.
