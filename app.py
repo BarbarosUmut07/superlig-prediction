@@ -212,11 +212,20 @@ VERSION = data_version()
 # scrolling only, so a phone does not open its keyboard over the list.
 
 def dark(fig, height=420):
-    """Apply the shared dark look to a plotly figure."""
+    """Apply the shared dark look to a plotly figure. Dragging does not zoom,
+    so a finger scrolling the page on a phone does not move the chart."""
+    fig.update_xaxes(fixedrange=True)
+    fig.update_yaxes(fixedrange=True)
     fig.update_layout(template="plotly_dark", height=height, paper_bgcolor="rgba(0,0,0,0)",
                       plot_bgcolor="rgba(0,0,0,0)", margin=dict(l=10, r=10, t=40, b=10),
                       colorway=[BLUE, ORANGE, AQUA, AMBER, VIOLET, TEXT_SOFT])
     return fig
+
+
+def show_chart(fig, where=st, **options):
+    """Draw a plotly figure without Plotly's tool bar, which covers the top of
+    small charts and has nothing a reader needs."""
+    where.plotly_chart(fig, config={"displayModeBar": False}, **options)
 
 
 def heatmap(values, x, y, x_title, y_title, height):
@@ -539,7 +548,7 @@ def position_chart(position_probs, club):
     fig.update_yaxes(visible=False, range=[0, chances.max() * 1.25], fixedrange=True)
     fig.update_layout(uniformtext=dict(mode="show", minsize=11),
                       margin=dict(l=10, r=10, t=24, b=10))
-    st.plotly_chart(dark(fig, 240), config={"displayModeBar": False})
+    show_chart(dark(fig, 240))
 
 
 def forecast_table(summary, club):
@@ -657,12 +666,12 @@ def page_forecast(matches, season):
                             line=dict(color=colour, width=3 if name == club else 2))
         fig.update_yaxes(title="Chance of winning the title", tickformat=".0%", range=[0, 1])
         fig.update_layout(legend=dict(orientation="h", y=1.12, x=0))
-        st.plotly_chart(dark(fig))
+        show_chart(dark(fig))
         st.caption(f"One forecast every two weeks, {HISTORY_SIMS:,} simulations each. "
                    "Each point uses only matches played before its date.")
 
         with st.expander("Every club's chance of every final position"):
-            st.plotly_chart(heatmap(position_probs.to_numpy(), list(position_probs.columns),
+            show_chart(heatmap(position_probs.to_numpy(), list(position_probs.columns),
                                     list(position_probs.index), "Final position", "", 620))
 
 
@@ -743,7 +752,7 @@ def page_next(matches, season):
             fig.update_xaxes(tickformat=".0%", range=[0, 1], showticklabels=False)
             fig.update_yaxes(autorange="reversed")
             fig.update_layout(barmode="group", legend=dict(orientation="h", y=1.2, x=0))
-            box.plotly_chart(dark(fig, 230), key=f"next_{number}")
+            show_chart(dark(fig, 230), box, key=f"next_{number}")
             goals = f"model {row.model_xg_h:.2f} – {row.model_xg_a:.2f}"
             if not pd.isna(row.market_xg_h):
                 goals = f"market {row.market_xg_h:.2f} – {row.market_xg_a:.2f}, " + goals
@@ -815,7 +824,7 @@ def page_match(matches, season):
 
     st.header("Every score")
     shown = matrix[:6, :6]
-    st.plotly_chart(heatmap(shown.T[::-1], list(range(6)), list(range(5, -1, -1)),
+    show_chart(heatmap(shown.T[::-1], list(range(6)), list(range(5, -1, -1)),
                             f"{home} goals", f"{away} goals", 420))
     st.caption("The chance of each exact score up to 5 goals a side; empty cells are under "
                "0.5%. The chances come from the expected goals above, with the Dixon-Coles "
@@ -894,7 +903,7 @@ def page_ratings(matches, season):
                      range=x_range)
     fig.update_yaxes(title="Goals conceded (fewer is up)", tickformat="+.0%",
                      range=y_range[::-1])
-    st.plotly_chart(dark(fig, 560))
+    show_chart(dark(fig, 560))
     st.caption("0 is an average club; the best clubs are in the top-right corner.")
 
     st.header("Every club")
@@ -967,7 +976,7 @@ def page_accuracy(matches, season):
     curve.update_layout(legend=dict(x=0.02, y=0.98))
     curve.update_xaxes(title="Predicted chance", tickformat=".0%", range=[0, 1])
     curve.update_yaxes(title="How often it happened", tickformat=".0%", range=[0, 1])
-    st.plotly_chart(dark(curve))
+    show_chart(dark(curve))
     st.caption("Points on the dashed line mean that results given, say, a 30% chance really "
                "happened about 30% of the time.")
 
@@ -1481,8 +1490,7 @@ def page_club(matches, season):
                    "with less than a 0.5% chance are left out.")
 
     st.header("Position over the season")
-    st.plotly_chart(position_line(club_positions(VERSION, season, club), rows, len(teams)),
-                    config={"displayModeBar": False})
+    show_chart(position_line(club_positions(VERSION, season, club), rows, len(teams)))
     st.caption("League position after each match. Tap or hover a point for the result.")
 
     st.header("Results")
@@ -1496,7 +1504,7 @@ def page_club(matches, season):
     history = club_history(VERSION, club)
     if len(history) > 1:
         st.header(f"Since {data.season_label(FIRST_SHOWN)}")
-        st.plotly_chart(history_chart(history), config={"displayModeBar": False})
+        show_chart(history_chart(history))
         current = "" if history["finished"].iloc[-1] else (
             f" {data.season_label(season)} is the table so far.")
         with st.expander("Every season"):
