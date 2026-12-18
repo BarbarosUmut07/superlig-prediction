@@ -297,6 +297,7 @@ data/match_stats.csv      shots, corners, cards, half-time scores and xG per mat
 data/club_colours.csv     the two kit colours of every club, for its page
 output/                   charts and CSVs
 docs/screenshots/         pictures of the app for this README
+PRODUCT.md, DESIGN.md      who the app is for, and its look
 ```
 
 ## Reference

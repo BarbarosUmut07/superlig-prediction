@@ -21,9 +21,9 @@ The model checks itself honestly against bookmakers and says where it loses: whe
 
 ## Operating Context
 
-- A Streamlit app (`app.py`) hosted on Streamlit Community Cloud, with pages: Season forecast, Next matchweek, Match predictor, Club ratings, Model accuracy, About. A sidebar picks the page and the season, and says when results were last added.
+- A Streamlit app (`app.py`) hosted on Streamlit Community Cloud, with pages: Season forecast, Clubs (a page for every club of the current season), Next matchweek, Match predictor, Club ratings, Model accuracy, About. A bar across the top picks the page; the sidebar picks the season and says when results were last added.
 - A command-line tool (`predict.py`) with the same functions, which writes charts and CSVs to `output/`.
-- Data refreshes automatically: a GitHub Actions workflow checks for new results every hour and commits them, and the app shows the new data on its next run. A second workflow visits the app hourly so it does not fall asleep.
+- Data refreshes automatically: a GitHub Actions workflow checks for new results and fixtures every hour and commits them, and the app shows the new data on its next run. A second workflow visits the app hourly so it does not fall asleep. GitHub skips many scheduled runs, so cron-job.org also starts both workflows every hour.
 
 ## Capabilities and Constraints
 

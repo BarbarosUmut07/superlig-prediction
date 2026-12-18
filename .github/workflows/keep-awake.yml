@@ -7,6 +7,8 @@ name: Keep the app awake
 on:
   schedule:
     - cron: "43 * * * *"  # every hour, at minute 43
+  # Also started every hour by cron-job.org through the GitHub API, because
+  # GitHub skips so many scheduled runs; and by hand with "Run workflow".
   workflow_dispatch:
 
 jobs:
