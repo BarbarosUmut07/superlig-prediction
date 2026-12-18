@@ -986,6 +986,20 @@ def page_accuracy(matches, season):
         "and line-ups; but odds only exist for the next few days, while the model can "
         "predict every match until the end of the season.")
 
+    # Next matchweek shows the bookmakers' chances where there are odds: say why
+    # it does not average them with the model.
+    book = scores.set_index("forecaster").loc["Bookmakers", "rps"]
+    average = evaluate.average_rps(predictions, "model", "book")
+    verdict = ("the average did slightly better" if average < book
+               else "the bookmakers alone did better")
+    st.markdown(
+        "**Why not average the two?** We tried it. In "
+        f"{data.season_label(chosen)} an average of our model and the bookmakers scores "
+        f"{average:.4f}, against {book:.4f} for the bookmakers alone: {verdict}. Over all "
+        "seasons tested the bookmakers alone came out ahead, because the model adds little "
+        "that they do not already know. So *Most likely* on Next matchweek uses their chances "
+        "wherever there are odds.")
+
 
 def page_about(matches, season):
     """How the model works, the data and the limitations."""
