@@ -4,7 +4,35 @@ A command-line tool and a Streamlit app that rate every Süper Lig club with a
 Dixon-Coles model, predict single matches, simulate the rest of the season and
 check the model honestly against bookmakers.
 
-![Season forecast](output/forecast_2026.png)
+**Live app: [superlig-prediction.streamlit.app](https://superlig-prediction.streamlit.app)**
+(new results and fixtures appear every hour, without anyone having to do anything).
+
+![Season forecast in the app](docs/screenshots/season_forecast.png)
+
+## The app
+
+- **Season forecast:** title and relegation chances, the projected table, your club's
+  chance of every final position and the title race over the season. *Look back to an
+  earlier date* shows the forecast as it stood on any day of the season.
+- **Clubs:** a page for every club of the current season, in its own colours: table
+  position, form, its chances, upcoming fixtures, position over the season, results,
+  home and away record, match statistics and every season since 2019/20.
+- **Next matchweek:** the coming fixtures with the chances of the betting market and of
+  the model side by side.
+- **Match predictor:** any two clubs, with win/draw/loss chances, expected goals and the
+  likeliest scores.
+- **Club ratings:** every club's attack and defence rating.
+- **Model accuracy:** the backtest of every finished season, with calibration.
+
+The app works on a phone, too.
+
+<table>
+  <tr>
+    <td width="40%"><img src="docs/screenshots/club_page.png" alt="A club page"></td>
+    <td width="40%"><img src="docs/screenshots/next_matchweek.png" alt="Next matchweek"></td>
+    <td width="20%"><img src="docs/screenshots/phone.png" alt="A club page on a phone"></td>
+  </tr>
+</table>
 
 ## What it does
 
@@ -18,8 +46,8 @@ check the model honestly against bookmakers.
   chances, upcoming fixtures, position over the season, home and away record, match
   statistics (shots, corners, cards, xG), every result and its seasons since 2019/20, the first season
   with every statistic.
-- Simulates the rest of the season 10,000 times: title, top 2, top 4 and relegation
-  chances, expected points and the chance of every final position.
+- Simulates the rest of the season 10,000 times (5,000 in the app): title, top 2, top 4
+  and relegation chances, expected points and the chance of every final position.
 - Travels back in time with `--as-of`: forecast a season from any past date and compare
   it with what really happened.
 - Backtests itself over a full season against a naive baseline and against bookmakers.
@@ -111,14 +139,25 @@ Learning from market goals helps in every season tested:
 | 2023/24           | 0.1963       | 0.1909           | 0.1870     |
 | 2024/25           | 0.1972       | 0.1895           | 0.1827     |
 | 2025/26           | 0.1942       | 0.1912           | 0.1860     |
-| 2026/27 (so far)  | 0.2075       | 0.2021           | 0.1950     |
-| Average           | 0.2054       | 0.2020           | 0.1980     |
+| 2026/27 (so far)  | 0.2064       | 0.2010           | 0.1941     |
+| Average           | 0.2053       | 0.2018           | 0.1979     |
 
 The bookmakers' own odds for a match are still better: they also know that week's
-injuries and line-ups. Mixing the model's probabilities into the bookmakers' made the
-bookmakers worse, not better, in every share tried (20%, 35%, 50%). So when odds for a
-match exist, they are the best forecast available; the model's job is every match that
-has no odds yet.
+injuries and line-ups. Averaging the model with the bookmakers does not help either. On
+all 2,753 matches of the eight finished seasons:
+
+| Mix                           | RPS    | Accuracy |
+|-------------------------------|--------|----------|
+| Bookmakers alone              | 0.1985 | 52.6%    |
+| 75% bookmakers, 25% model     | 0.1991 | 52.7%    |
+| 50% bookmakers, 50% model     | 0.1999 | 52.9%    |
+| 25% bookmakers, 75% model     | 0.2009 | 52.7%    |
+| Model alone                   | 0.2021 | 52.1%    |
+
+The bookmakers alone were best overall and in six of the eight seasons; the small gain
+in accuracy of the average is 8 matches out of 2,753. So when odds for a match exist,
+they are the best forecast available, and *Most likely* on the app's Next matchweek page
+uses them; the model's job is every match that has no odds yet.
 
 ![Backtest](output/backtest_2025.png)
 
@@ -168,9 +207,8 @@ These count for the league table but are left out of the model fit.
 
 A GitHub Actions workflow ([`.github/workflows/update.yml`](.github/workflows/update.yml))
 runs every hour, and twice an hour on Friday afternoon and Tuesday midday, when
-football-data.co.uk uploads the next fixtures and their odds (GitHub skips or delays many
-scheduled runs, so it asks for far more than it needs; a run without new data commits
-nothing):
+football-data.co.uk uploads the next fixtures and their odds. A run without new data
+commits nothing:
 
 1. `python predict.py update` downloads the current season again, adds the new results
    to `data/matches.csv` and their statistics to `data/match_stats.csv`, saves the
@@ -190,8 +228,12 @@ started by hand from the Actions tab ("Run workflow").
 Streamlit Community Cloud puts an app to sleep after 12 hours without visitors. A second
 workflow ([`.github/workflows/keep-awake.yml`](.github/workflows/keep-awake.yml)) opens
 the app in a headless browser every hour, and presses the wake-up button if it fell
-asleep anyway. GitHub skips many scheduled runs (in the first days only about one in
-four ran), which is why it asks for so many.
+asleep anyway.
+
+GitHub skips or delays many scheduled runs (in the first days only about one in four
+ran). So [cron-job.org](https://cron-job.org) also starts both workflows every hour,
+through GitHub's `workflow_dispatch` API, with a fine-grained token that can only run
+the Actions of this repository. GitHub's own schedule stays as a backup.
 
 ## Limitations
 
@@ -229,7 +271,10 @@ streamlit run app.py                            # the app
 python -m pytest                                # the tests
 ```
 
-Charts and CSV files are written to `output/`.
+Charts and CSV files are written to `output/`. The workflow redraws the season forecast
+every hour:
+
+![Season forecast from the command line](output/forecast_2026.png)
 
 ## Project structure
 
@@ -251,6 +296,7 @@ data/fixtures.csv         upcoming fixtures with odds
 data/match_stats.csv      shots, corners, cards, half-time scores and xG per match
 data/club_colours.csv     the two kit colours of every club, for its page
 output/                   charts and CSVs
+docs/screenshots/         pictures of the app for this README
 ```
 
 ## Reference
